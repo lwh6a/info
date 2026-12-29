@@ -1,13 +1,13 @@
 import { archive } from './archive.js'
+import { date, releaseGuide, sum as total } from './catalog.js'
 import { catalogs, renderSessions } from './history.js'
 
 const all = archive.flatMap(group => group.items)
-const n = value => value.toLocaleString('zh-CN')
+const n = value => value == null ? '未上报' : value.toLocaleString('zh-CN')
 const github = 'https://github.com/lwh6a/sayhi-ai'
 const filter = {query:'', state:'全部', flat:false}
 const count = state => all.filter(i=>state === '已归档' ? i.archived : i.state === state).length
 const states = ['全部','已同意','等待记录','讨论完成','已归档']
-const total = (group, key) => group.items.reduce((sum, item) => sum + (item[key]||0), 0)
 const categories = {'已同意':'mint','讨论完成':'violet','执行失败':'pink','复核退回':'orange','等待记录':'muted'}
 
 function badge(item) {
@@ -17,7 +17,7 @@ function itemRow(item, selected) {
   return `<a class="item-row" href="#tickets/${item.id}" ${selected?'aria-current="page"':''}>
     <span class="mono">${item.id}</span>
     <span class="row-desc"><strong>${item.text}</strong>
-      <small>${item.date} · 执行 ${n(item.work)}${item.dispatch!=null?' · 调度 '+n(item.dispatch):''} Token${item.unknown?' · '+item.unknown+' 条未上报':''}</small></span>
+      <small>${item.date} · 执行 ${item.unmeasured?'未上报':n(item.work)+' Token'}${item.dispatch!=null?' · 调度 '+n(item.dispatch)+' Token':''}${item.unknown?' · '+item.unknown+' 条未上报':''}</small></span>
     ${badge(item)}
   </a>`
 }
@@ -30,7 +30,7 @@ function groupRow(group, matches) {
       ${group.id==='H-12'?'<span class="badge orange">含 3 条归档</span>':badge(item)}</span>
     <h3>${group.title}</h3>
     <p>${matchedChild ? '匹配 ' + matchedChild.id + ' · ' + matchedChild.text : group.impact}</p>
-    <span class="record-foot"><span>${item.date} · ${group.items.length} 张工单</span><span>查看详情 ↗</span></span>
+    <span class="record-foot"><span>${group.release ? group.release+' 合入' : item.date} · ${group.items.length} 张工单</span><span>查看详情 ↗</span></span>
   </a>`
 }
 
@@ -38,7 +38,7 @@ function list(view) {
   document.title = '工单档案 · SayHi AI'
   view.innerHTML = `
     <div class="page-head">
-      <div class="eyebrow"><span class="dot"></span>公开快照 <i></i> 2026.12.29</div>
+      <div class="eyebrow"><span class="dot"></span>公开档案 <i></i> ${date}</div>
       <div class="section-heading"><h1>工单档案</h1><a href="tickets.csv" download class="inline">下载 CSV ↓</a></div>
       ${catalogs('orders')}
       <p>${all.length} 张工单，${archive.length} 组需求。${count('已同意')} 张已同意，${count('已归档')} 张归档保留原结果。“等待记录”包括历史修订，不需要再次审批。</p>
@@ -95,10 +95,10 @@ function files(group) {
   if (!group.commit) return ''
   return `<details class="files">
     <summary>公开提交涉及的文件 <span>${group.files.length} 个</span></summary>
-    ${group.files.map(([path, add, remove])=>`
-      <a href="${github}/blob/${group.commit}/${path}" target="_blank" rel="noopener">
-        <span><small>${path.split('/')[0]}</small>${path.split('/').pop()} ↗</span>
-        <span><ins>+${n(add)}</ins> <del>−${n(remove)}</del></span>
+    ${group.files.map(([path, add, remove, summary])=>`
+      <a href="${github}/${summary || !add ? 'commit/'+group.commit : 'blob/'+group.commit+'/'+path}" target="_blank" rel="noopener">
+        <span><small>${summary?'已隐藏文件名':path.split('/')[0]}</small>${path.split('/').pop()} ↗</span>
+        <span>${add==null?'二进制文件':`<ins>+${n(add)}</ins> <del>−${n(remove)}</del>`}</span>
       </a>`).join('')}
     </details>`
 }
@@ -110,7 +110,7 @@ function stats(group, item) {
   const diffs = item.diff
   return `<aside class="stats paper">
     <h2>${sums?'整组':'本单'}用量 <small>Token</small></h2>
-    <div class="meter"><span>模型执行</span><strong>${n(total(group,'work'))}</strong></div>
+    <div class="meter"><span>模型执行</span><strong>${group.items.every(it=>it.unmeasured)?'未上报':n(total(group,'work'))}</strong></div>
     <div class="meter"><span>Codex 调度</span><strong>${hasDispatch?n(total(group,'dispatch')):'无调度记录'}</strong></div>
     <p>${sums?'含组内 '+group.items.length+' 张工单。':''}${unknown?'另有 '+unknown+' 条用量未上报。':''}按已记录回执统计，缓存不重复相加。实际计费以供应商账单为准。</p>
     <a class="inline" href="#guide/budget">如何看用量 →</a>
@@ -120,7 +120,7 @@ function stats(group, item) {
       <dl>
         <dt>记录状态</dt><dd>${badge(item)}</dd>
         <dt>创建日期</dt><dd>${item.date}</dd>
-        ${sums?`<dt>本单执行</dt><dd>${n(item.work)}</dd><dt>本单调度</dt><dd>${item.dispatch!=null?n(item.dispatch):'无调度记录'}</dd>`:''}
+        ${sums?`<dt>本单执行</dt><dd>${item.unmeasured?'未上报':n(item.work)}</dd><dt>本单调度</dt><dd>${item.dispatch!=null?n(item.dispatch):'无调度记录'}</dd>`:''}
         ${item.patch?`<dt>补丁摘要</dt><dd><code>${item.patch}</code></dd>`:''}
         ${diffs?`<dt>补丁范围</dt><dd>${diffs[0]} 个文件</dd><dt>变更行</dt><dd><ins>+${n(diffs[1])}</ins> <del>−${n(diffs[2])}</del></dd>`:''}
       </dl>
@@ -134,12 +134,15 @@ function detail(view,group,item) {
     <div class="breadcrumb"><a class="inline" href="#tickets">← 所有工单</a><span>${group.tag} / ${item.id}</span></div>
     <div class="detail-layout">
       <div class="story">
-        <span class="issue-id yellow">${group.id}</span><h1>${group.title}</h1>
+        <span class="issue-id yellow">${group.id}</span>
+        ${group.release ? `<span class="release-proof">已同意 · ${group.release} 合入 main</span>` : ''}
+        <h1>${group.title}</h1>
         <p class="lead">${group.impact}</p>
         <h2>${group.commit?'改了什么':'记录要点'}</h2><p>${group.change}</p>
         <div class="actions">
           ${group.commit?`<a class="button primary" href="${github}/commit/${group.commit}" target="_blank" rel="noopener">查看代码 · ${group.commit.slice(0,7)} ↗</a>`:''}
-          <a class="button" href="#guide/${group.guide}">相关教程 →</a>
+          <a class="button" href="#guide/${group.release?releaseGuide(group):group.guide}">${group.release?'本版配置与核对':'相关教程'} →</a>
+          ${group.release && group.guide!=='site' ? `<a class="inline" href="#guide/${group.guide}">基础教程 →</a>` : ''}
           ${group.id==='SH-06'?'<a class="inline" href="#home">回放 SH-06 ↗</a>':''}
         </div>
       </div>

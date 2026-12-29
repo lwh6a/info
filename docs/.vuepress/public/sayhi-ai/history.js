@@ -1,4 +1,5 @@
 import { sessions } from './sessions.js'
+import { ticketCount } from './catalog.js'
 
 const state = {filter:'全部', query:''}
 const filters = ['全部','开发作业','运行完成','运行失败','运行中断']
@@ -6,7 +7,7 @@ const colors = {'运行完成':'mint','运行失败':'pink','运行中断':'oran
 
 export function catalogs(selected) {
   return `<nav class="catalogs" aria-label="档案来源">
-    <a href="#tickets" ${selected==='orders'?'aria-current="page"':''}>外部工单 <b>85</b></a>
+    <a href="#tickets" ${selected==='orders'?'aria-current="page"':''}>外部工单 <b>${ticketCount}</b></a>
     <a href="#tickets/runs" ${selected==='runs'?'aria-current="page"':''}>早期 Hub 运行 <b>71</b></a>
   </nav>`
 }

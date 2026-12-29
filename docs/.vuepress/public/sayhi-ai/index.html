@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#f8f6ee">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <meta name="description" content="SayHi AI 开源项目导览。回放从需求到代码合入的协作过程，学习配置 Spring Boot、Pi、飞书、Codex Hooks 与多智能体工作台，浏览 85 张历史工单。">
+  <meta name="description" content="SayHi AI 开源项目导览。回放从需求到代码合入的协作过程，学习配置 Spring Boot、Pi、飞书、Codex Hooks 与多智能体工作台，查看最新交付与用量。">
   <meta property="og:title" content="SayHi AI · 多智能体开发工作台">
-  <meta property="og:description" content="从一个需求到一次合入。协作回放、配置教程与 85 张真实工单的公开摘要。">
+  <meta property="og:description" content="从一个需求到一次合入。协作回放、配置教程与已发布工单的公开摘要。">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://lwh6a.com/sayhi-ai/">
   <link rel="canonical" href="https://lwh6a.com/sayhi-ai/">
@@ -42,7 +42,7 @@
         <p>产品、后端和 QA 一起评审需求。Hub 安排设计、开发和独立复核，最后由你审批代码。</p>
         <div class="actions">
           <a class="button primary" href="#guide">开始配置 <span aria-hidden="true">→</span></a>
-          <a class="button" href="#tickets">浏览 85 张工单</a>
+          <a class="button" href="#tickets" id="ticketCount">浏览工单</a>
         </div>
       </div>
       <div id="player" class="player paper" aria-label="SH-06 工单回放">
@@ -59,7 +59,7 @@
   <footer>
     <div class="wrap foot">
       <a href="/" class="author">← lwh6a.com</a>
-      <span>公开快照 · 2026.12.29 · 不连接本机工作台</span>
+      <span id="releaseDate">公开交付 · 仅展示脱敏摘要</span>
       <span class="downloads"><a href="guide.md" download>教程 MD ↓</a><a href="tickets.csv" download>工单 CSV ↓</a></span>
     </div>
   </footer>

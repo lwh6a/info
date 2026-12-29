@@ -1,9 +1,14 @@
 import { archive } from './archive.js'
+import { date, latest, releases, ticketCount } from './catalog.js'
 import { renderOverview, stopReplay } from './overview.js'
 import { renderGuide } from './guide.js'
 import { renderTickets } from './tickets.js'
 
 const view = document.querySelector('#view')
+document.querySelector('#ticketCount').textContent = `浏览 ${ticketCount} 张工单`
+document.querySelector('#releaseDate').textContent = latest
+  ? `最近合入 ${date} · ${latest.commit.slice(0,7)} · 仅展示脱敏摘要`
+  : `公开档案 · ${date}`
 const next = [
   ['SH-07','把退回、修订和复核绑定到准确版本','一次退回对应哪一版、修改了哪些文件、哪条回执允许继续，都能在原需求里核对。','修改补丁后，旧版本的通过记录不能放行新代码。'],
   ['SH-08','审批后检查合入条件','提交前核对受审补丁、仓库、基线和工作区现状，发现冲突时保留双方代码。','基线移动或有无关修改时，显示差异和中止原因。'],
@@ -14,23 +19,26 @@ const next = [
 ]
 
 function roadmap() {
+  const shipped = latest ? releases : archive.filter(g => g.id.startsWith('SH-') && g.commit)
+  const planned = next.filter(([id]) => !shipped.some(g => g.id === id))
   view.innerHTML = `
     <div class="page-head">
-      <div class="eyebrow"><span class="dot"></span>公开计划 <i></i> 2026.12.29</div>
+      <div class="eyebrow"><span class="dot"></span>开发进度 <i></i> ${date}</div>
       <h1>开发计划</h1>
-      <p>前六项已合入主分支。以下六项是计划草案，尚未下发，不计入 85 张历史工单。</p>
+      <p>自 SH-01 起，已公开交付 ${shipped.length} 项。按最近合入排序，点开可核对改动、用量和配置步骤。尚无公开交付记录的计划单独列出。</p>
     </div>
     <div class="road">
       <div class="road-column">
-        <div class="road-head mint"><strong>已交付</strong><span>SH-01 — 06</span></div>
-        ${archive.slice(0,6).reverse().map(g=>`<a href="#tickets/${g.id}">
-          <div class="road-status"><span>${g.id}</span><span>已合入 ↗</span></div>
+        <div class="road-head mint"><strong>已交付</strong><span>${shipped.length} 项</span></div>
+        ${shipped.map(g=>`<a href="#tickets/${g.id}">
+          <div class="road-status"><span>${g.id}</span><span>${g.release || ''} · ${g.commit.slice(0,7)} ↗</span></div>
           <h3>${g.title}</h3><p>${g.impact}</p>
         </a>`).join('')}
       </div>
       <div class="road-column">
-        <div class="road-head yellow"><strong>接下来</strong><span>SH-07 — 12</span></div>
-        ${next.map(([id,title,desc,accept])=>`<details>
+        <div class="road-head yellow"><strong>接下来</strong><span>${planned.length} 项</span></div>
+        ${planned.length ? '' : '<p class="road-done">这批计划已全部交付。</p>'}
+        ${planned.map(([id,title,desc,accept])=>`<details>
           <summary><span class="road-status"><span>${id}</span><span>计划中</span></span>
           <strong>${title}</strong><span class="summary-desc">${desc}</span></summary>
           <p><b>验收目标</b>　${accept}</p></details>`).join('')}

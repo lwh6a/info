@@ -1,3 +1,5 @@
+import { latest, releaseGuide, sum } from './catalog.js'
+
 // 每一帧是脱敏后的阶段摘要。回放没有模型请求，也不模拟真实耗时。
 const frames = [
   {
@@ -44,6 +46,32 @@ let timer
 export function stopReplay() {
   clearInterval(timer)
   timer = null
+}
+
+function latestRelease(group) {
+  if (!group) return ''
+  const [files, added, removed] = group.items[0].diff
+  const tokens = key => group.items.some(item => item[key] != null && (key !== 'work' || !item.unmeasured))
+    ? sum(group, key).toLocaleString('zh-CN') : '未上报'
+  const missing = sum(group, 'unknown')
+  return `
+    <section class="delivery" aria-label="最新交付">
+      <div class="delivery-info">
+        <div class="eyebrow"><span class="dot"></span>最新交付 <i></i> ${group.release} · main</div>
+        <h2><a href="#tickets/${group.id}">${group.id} · ${group.title} ↗</a></h2>
+        <div class="delivery-links">
+          <a href="#guide/${releaseGuide(group)}">本版配置与核对 →</a>
+          <a href="#roadmap">开发进度 →</a>
+          <a href="https://github.com/lwh6a/sayhi-ai/commit/${group.commit}" target="_blank" rel="noopener">${group.commit.slice(0,7)} ↗</a>
+        </div>
+      </div>
+      <a class="delivery-data" href="#tickets/${group.id}" aria-label="查看 ${group.id} 的代码变更与用量">
+        <div><small>代码 · ${files} 个文件</small><strong><ins>+${added.toLocaleString('zh-CN')}</ins> <del>−${removed.toLocaleString('zh-CN')}</del></strong></div>
+        <div><small>执行 Token</small><strong>${tokens('work')}</strong></div>
+        <div><small>调度 Token</small><strong>${tokens('dispatch')}</strong></div>
+        ${missing ? `<small class="missing">另有 ${missing} 条用量未上报</small>` : ''}
+      </a>
+    </section>`
 }
 
 export function renderOverview(archive) {
@@ -122,6 +150,7 @@ export function renderOverview(archive) {
     ['03', '看自动开发过程', '绑定 Codex 窗口，跟踪外部 Agent、复核回执和代码补丁。', 'external', 'reviewer', 'pink']
   ]
   more.innerHTML = `
+    ${latestRelease(latest)}
     <section class="block tracks">
       <div class="section-heading"><h2>你想从哪里开始？</h2><a class="inline" href="#guide">全部教程 →</a></div>
       <div class="track-grid">

@@ -1,0 +1,14 @@
+#!/bin/sh
+# SayHi AI · 仅观察当前仓库已提交的远端主分支引用。
+[ "$1" = "committed" ] || exit 0
+
+while read -r old new ref; do
+  [ "$ref" = "refs/remotes/origin/main" ] || continue
+  [ "$old" != "$new" ] || continue
+  [ "$new" != "0000000000000000000000000000000000000000" ] || continue
+  publisher="$(dirname "$0")/../sayhi-site/publish.py"
+  /usr/bin/python3 -I -B "$publisher" --sync </dev/null >&2 ||
+    echo "SayHi AI · 源码推送不受影响。恢复后可在仓库运行 python3 -I .git/sayhi-site/publish.py --sync" >&2
+  break
+done
+exit 0

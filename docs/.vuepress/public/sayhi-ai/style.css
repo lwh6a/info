@@ -486,3 +486,34 @@ del { color:#af342e }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { animation:none!important; transition:none!important }
 }
+
+/* 最近一次交付。历史回放始终保留它原来的工单和用量。 */
+.delivery { display:grid; grid-template-columns:1fr 1.28fr; align-items:center; gap:24px; padding:24px 28px; border:1.6px solid var(--ink); border-radius:15px; background:#ebf7ed; margin-bottom:36px }
+.delivery-info h2 { font-size:clamp(1.2rem,1.7vw,1.5rem); margin:9px 0 }
+.delivery-links { display:flex; flex-wrap:wrap; column-gap:19px; row-gap:7px; font-size:.89rem; font-weight:680; color:var(--green) }
+.delivery-links a:last-child { font-family:var(--mono) }
+.delivery-info a:hover { text-decoration:underline }
+.delivery-data { display:grid; grid-template-columns:1.15fr 1fr 1fr; align-items:center; gap:8px }
+.delivery-data div { padding-left:clamp(12px,1.7vw,24px); border-left:1px solid #a8bdab }
+.delivery-data small { display:block; font-size:.82rem; color:var(--soft) }
+.delivery-data strong { display:block; font:700 clamp(1rem,1.44vw,1.3rem)/1.5 var(--mono); white-space:nowrap; margin-top:5px }
+.delivery-data:hover strong { text-decoration:underline }
+.delivery-data .missing { grid-column:1/-1; text-align:right }
+.release-proof { display:inline-block; font:bold .85rem/1.4 var(--mono); color:var(--green); margin:8px 12px }
+.road-done { padding:14px 24px }
+.releases .mono,.item-row .mono { overflow-wrap:anywhere }
+@media (max-width:1040px) {
+  .delivery { grid-template-columns:1fr; gap:17px; padding:22px }
+  .delivery-data { padding-top:14px; border-top:1px solid #a8bdab }
+  .delivery-data div:first-child { padding:0; border:0 }
+  .delivery-data strong { font-size:1.2rem }
+}
+@media (max-width:600px) {
+  .delivery { padding:17px; margin-bottom:26px }
+  .delivery-links { column-gap:13px; font-size:.83rem }
+  .delivery-data { grid-template-columns:1fr 1fr }
+  .delivery-data div:first-child { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between }
+  .delivery-data div:nth-child(2) { padding:0; border:0 }
+  .delivery-data strong { font-size:1rem; margin-top:0 }
+  .release-proof { margin-left:6px; font-size:.75rem }
+}

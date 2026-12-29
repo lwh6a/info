@@ -1,3 +1,5 @@
+import { releases, releaseGuide } from './catalog.js'
+
 // 页面和下载使用同一份 Markdown 手册。只识别本手册的标题、段落、代码和来源链接。
 const chapters = [
   ['start', '第一次使用'], ['idea'], ['roles'], ['models'], ['chat'], ['connect'],
@@ -56,13 +58,20 @@ function article(md) {
 
 async function readBook() {
   if (book) return book
-  const response = await fetch('guide.md')
+  const response = await fetch('guide.md', {cache:'no-cache'})
   if (!response.ok) throw new Error('Guide unavailable')
   const parts = (await response.text()).replaceAll('\r\n', '\n').split(/^## /m).slice(1)
-  book = chapters.map(([id, group], i) => {
-    const [heading, ...body] = parts[i].split('\n')
-    const number = heading.slice(0, 2)
-    return {id, group, number, title:heading.slice(3), md:body.join('\n').trim()}
+  book = parts.map((part, i) => {
+    const [heading, ...body] = part.split('\n')
+    const [, number, title] = heading.match(/^(\d+) (.+)$/)
+    if (chapters[i]) {
+      const [id, group] = chapters[i]
+      return {id, group, number, title, md:body.join('\n').trim()}
+    }
+    const release = releases.find(item => title.startsWith(item.id + ' · '))
+    const id = release ? releaseGuide(release) : 'chapter-' + number
+    const group = i === chapters.length ? '版本配置与核对' : ''
+    return {id, group, number, title, release, md:body.join('\n').trim()}
   })
   return book
 }
@@ -90,7 +99,7 @@ export async function renderGuide(view, id) {
   view.innerHTML = `
     <div class="book-page">
       <details class="toc" ${mobile ? '' : 'open'}>
-        <summary>${pageTitle}<span>21 章</span></summary>
+        <summary>${pageTitle}<span>${entries.length} 章</span></summary>
         <div class="toc-scroll">
           <input type="search" id="chapterSearch" aria-label="搜索教程全文" placeholder="查找章节、命令或关键词">
           <nav aria-label="配置目录">${links}</nav>
@@ -101,10 +110,11 @@ export async function renderGuide(view, id) {
       <article class="prose">
         <div class="eyebrow"><span class="dot"></span> 操作手册 <i></i> ${current.number} / ${entries.length}</div>
         <h1>${escapeText(current.title)}</h1>
+        ${current.release ? `<a class="inline" href="#tickets/${current.release.id}">查看工单、文件与 Token →</a>` : ''}
         ${article(current.md)}
         <nav class="chapter-end" aria-label="章节切换">
-          ${previous ? `<a href="#guide/${previous.id}"><small>← 上一章</small>${previous.title}</a>` : '<a href="#home"><small>← 返回</small>项目概览</a>'}
-          ${next ? `<a href="#guide/${next.id}"><small>下一章 →</small>${next.title}</a>` : '<a href="#tickets"><small>继续查看 →</small>项目工单</a>'}
+          ${previous ? `<a href="#guide/${previous.id}"><small>← 上一章</small>${escapeText(previous.title)}</a>` : '<a href="#home"><small>← 返回</small>项目概览</a>'}
+          ${next ? `<a href="#guide/${next.id}"><small>下一章 →</small>${escapeText(next.title)}</a>` : '<a href="#tickets"><small>继续查看 →</small>项目工单</a>'}
         </nav>
       </article>
     </div>`
