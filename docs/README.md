@@ -23,6 +23,12 @@ sidebar: false
         <span class="chip chip-ai">RAG</span>
         <span class="chip chip-ai">Prompt</span>
       </div>
+      <a class="sayhi-entry" href="/sayhi-ai/">
+        <img src="/sayhi-ai/mark.svg" width="42" height="42" alt=""/>
+        <span class="sayhi-name">SayHi AI</span>
+        <span class="sayhi-note">多智能体开发 · 协作回放 / 配置教程 / 工单档案</span>
+        <span class="sayhi-open" aria-hidden="true">↗</span>
+      </a>
       <div class="hero-links">
         <a href="https://github.com/lwh6a" target="_blank" rel="noopener">GitHub ↗</a>
         <a href="https://gitee.com/liuhaoyun" target="_blank" rel="noopener">码云 ↗</a>

@@ -1,0 +1,72 @@
+﻿公开索引,创建日期（北京时间）,运行主题,协作类型,运行状态,关联开发作业,记录步骤,已知执行器,Hub 报告 Token,用量说明,主题相关提交,公开详情
+R-01,2026-12-16,笔记示例，向产品角色发送第一条问题,单角色,运行完成,否,1,,6121,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-01
+R-02,2026-12-16,笔记示例，确认后端角色可用,单角色,运行完成,否,1,,1953,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-02
+R-03,2026-12-16,笔记示例，继续产品问答,单角色,运行完成,否,1,,8144,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-03
+R-04,2026-12-16,笔记示例，继续后端问答,单角色,运行完成,否,1,,9489,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-04
+R-05,2026-12-19,三方共同评审 SayHi AI 如何组织自主协作,群聊评审,运行完成,否,9,,474769,运行快照,https://github.com/lwh6a/sayhi-ai/commit/f223e1f0db0b1272cd715067d675ecbdcf6a278a,https://lwh6a.com/sayhi-ai/#tickets/R-05
+R-06,2026-12-19,交付前检查任务完成、决策保留及会话隔离,自主协作,运行完成,否,6,,598096,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-06
+R-07,2026-12-19,首版修订后复查审批等待、证据交接与问题编号,自主协作,运行完成,否,5,,184950,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-07
+R-08,2026-12-19,从群聊评审演进到可持续开发的项目 Hub,群聊评审,运行完成,否,10,,864910,运行快照,https://github.com/lwh6a/sayhi-ai/commit/438a932e0fd43495d97274e46995979a3dc4cbc2,https://lwh6a.com/sayhi-ai/#tickets/R-08
+R-09,2026-12-19,核对缺失的用量与单轮 Token 软上限,自主协作,运行完成,否,4,,206642,运行快照,https://github.com/lwh6a/sayhi-ai/commit/b071873205cd89791677cda9fa5cc35798e8a039,https://lwh6a.com/sayhi-ai/#tickets/R-09
+R-10,2026-12-19,规划从角色讨论到多个本机客户端的交接报告,自主协作,运行完成,否,4,,124862,运行快照,https://github.com/lwh6a/sayhi-ai/commit/4d3f65ad0d458a7d586d5562e522c27c9a882b97,https://lwh6a.com/sayhi-ai/#tickets/R-10
+R-11,2026-12-19,交接中断时怎样保留证据并减少重复调用,自主协作,运行完成,否,4,,103222,运行快照,https://github.com/lwh6a/sayhi-ai/commit/ac085f00678996d72913d0d23e4cb091a62afd32,https://lwh6a.com/sayhi-ai/#tickets/R-11
+R-12,2026-12-19,把不同话题中的待处理任务放到同一个列表,自主协作,运行完成,否,4,,128469,运行快照,https://github.com/lwh6a/sayhi-ai/commit/8208163ca69ac32269e4f78c7597303479f27637,https://lwh6a.com/sayhi-ai/#tickets/R-12
+R-13,2026-12-19,选择下一阶段重点，跨话题汇总用量与公开发言,自主协作,运行完成,否,4,,85594,运行快照,https://github.com/lwh6a/sayhi-ai/commit/c7463fdd5abc1a8ff80766cd83ce1a224e0a730c,https://lwh6a.com/sayhi-ai/#tickets/R-13
+R-14,2026-12-19,自动开发第 1 轮，运行中停止与保留执行证据,自主协作,运行完成,否,4,,212373,运行快照,https://github.com/lwh6a/sayhi-ai/commit/5c3f7091ca1b442779ec27b48ee6936f6681dc83,https://lwh6a.com/sayhi-ai/#tickets/R-14
+R-15,2026-12-19,自动开发第 2 轮，把独立副本变成可审查的 Git 候选,自主协作,运行完成,否,4,,119331,运行快照,https://github.com/lwh6a/sayhi-ai/commit/5129786008866144475ad3e8497cfec30cfa97fd,https://lwh6a.com/sayhi-ai/#tickets/R-15
+R-16,2026-12-19,自动开发第 3 轮，无依赖角色并行使用独立 Pi 会话,自主协作,运行完成,否,4,,147165,运行快照,https://github.com/lwh6a/sayhi-ai/commit/99ec9752dcaa755fd62570dd45774f1646f4c1e0,https://lwh6a.com/sayhi-ai/#tickets/R-16
+R-17,2026-12-19,自动开发第 4 轮，审批、权限变动、预算与审计,自主协作,运行完成,否,5,,216435,运行快照,https://github.com/lwh6a/sayhi-ai/commit/44164264c3f9a694e494b39edf0b030712c1c524,https://lwh6a.com/sayhi-ai/#tickets/R-17
+R-18,2026-12-19,自动开发第 5 轮，串联本机需求、设计、开发与 PR,自主协作,运行完成,否,4,,105833,运行快照,https://github.com/lwh6a/sayhi-ai/commit/374c7fec64c11ae8144b3b64ce11ed214b293a14,https://lwh6a.com/sayhi-ai/#tickets/R-18
+R-19,2026-12-19,自动开发第 6 轮，交付报告汇总回执与用量,自主协作,运行完成,是,4,,199299,运行快照,https://github.com/lwh6a/sayhi-ai/commit/49e29f33fa2788cffa2c95069d8f4b90d60a43ca,https://lwh6a.com/sayhi-ai/#tickets/R-19
+R-20,2026-12-19,自动开发第 7 轮，PR 合入后更新原交付报告,自主协作,运行完成,是,4,,82195,运行快照,https://github.com/lwh6a/sayhi-ai/commit/c36262c22f26199bddec7628138bd417ad2cf64b,https://lwh6a.com/sayhi-ai/#tickets/R-20
+R-21,2026-12-19,从飞书和 Web 提出需求并查看自动开发进度,自主协作,运行完成,是,4,,72338,运行快照,https://github.com/lwh6a/sayhi-ai/commit/a235bde8ddb5b251807a34ff7d7123ecdc2b020e,https://lwh6a.com/sayhi-ai/#tickets/R-21
+R-22,2026-12-19,设计共享开发队列与 Web 工作台,自主协作,运行完成,是,4,,148129,运行快照,https://github.com/lwh6a/sayhi-ai/commit/ecc33ff74942f0c37dada1aae6fb087c2240811d,https://lwh6a.com/sayhi-ai/#tickets/R-22
+R-23,2026-12-19,飞书群查看讨论、审批边界和 PR 进度,自主协作,运行完成,是,4,,217153,运行快照,https://github.com/lwh6a/sayhi-ai/commit/4cc0f7246691def52f4229b01ee1da1c522ba0a4,https://lwh6a.com/sayhi-ai/#tickets/R-23
+R-24,2026-12-19,读取全项目，自主选择下一项可交付改动,自主协作,运行完成,是,5,,667205,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-24
+R-25,2026-12-20,给不同角色配置 Pi、Kun 与 Claude Code,自主协作,运行完成,是,4,,1971083,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-25
+R-26,2026-12-20,混合协作首轮，产品、后端与 QA 分别使用不同客户端,自主协作,运行失败,否,3,Claude Code / Kun / Pi,46303,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-26
+R-27,2026-12-20,混合协作第二轮，确认分派和 Kun 断线恢复的条件,自主协作,运行完成,是,4,Claude Code / Kun / Pi,33884,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-27
+R-28,2026-12-21,Kun 断线后如何恢复原协作,自主协作,运行完成,否,4,Claude Code / Kun / Pi,35967,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-28
+R-29,2026-12-21,长时间断线与明确拒绝的分开处理,自主协作,运行失败,否,3,Claude Code / Kun / Pi,34185,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-29
+R-30,2026-12-21,区分已确认与未核对的用量,自主协作,运行完成,否,4,Claude Code / Kun / Pi,30201,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-30
+R-31,2026-12-21,后端与 QA 并行时如何在断线后恢复,自主协作,运行失败,否,3,Claude Code / Kun / Pi,31459,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-31
+R-32,2026-12-21,并行断线应回查哪条原始回执,自主协作,运行完成,否,4,Claude Code / Kun / Pi,28793,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-32
+R-33,2026-12-21,重启后如何保持原任务标识,自主协作,运行完成,否,4,Claude Code / Kun / Pi,32552,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-33
+R-34,2026-12-21,并行步骤怎样核对原回执和用量,自主协作,运行完成,否,4,Claude Code / Kun / Pi,31567,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-34
+R-35,2026-12-21,重启断点在时间线上如何标记,自主协作,运行完成,否,4,Claude Code / Kun / Pi,29262,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-35
+R-36,2026-12-21,入账后尚未结束的尝试怎样显示,自主协作,运行完成,否,4,Claude Code / Kun / Pi,29111,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-36
+R-37,2026-12-21,执行器进程崩溃后的处置方案,自主协作,运行完成,否,4,Claude Code / Kun / Pi,55572,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-37
+R-38,2026-12-21,QA 进程异常时的提示演练,自主协作,运行失败,否,3,Claude Code / Kun / Pi,17273,待核对,,https://lwh6a.com/sayhi-ai/#tickets/R-38
+R-39,2026-12-21,后端进程重启后的任务记录演练,自主协作,运行失败,否,3,Claude Code / Kun / Pi,19715,待核对,,https://lwh6a.com/sayhi-ai/#tickets/R-39
+R-40,2026-12-21,QA 意外退出后如何提示下一步,自主协作,运行失败,否,3,Claude Code / Kun / Pi,18498,待核对,,https://lwh6a.com/sayhi-ai/#tickets/R-40
+R-41,2026-12-21,后端执行器停止后的评审状态,自主协作,运行失败,否,3,Claude Code / Kun / Pi,17354,待核对,,https://lwh6a.com/sayhi-ai/#tickets/R-41
+R-42,2026-12-21,重启后的会话账本,自主协作,运行失败,否,3,Claude Code / Kun / Pi,16864,待核对,,https://lwh6a.com/sayhi-ai/#tickets/R-42
+R-43,2026-12-21,回执落盘后再重启的恢复验收,自主协作,运行完成,否,4,Claude Code / Kun / Pi,31340,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-43
+R-44,2026-12-21,单角色失败后的工作台重试入口,自主协作,运行失败,否,3,Claude Code / Kun / Pi,39369,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-44
+R-45,2026-12-21,同一轮内为失败角色登记重试结果,自主协作,运行完成,否,5,Claude Code / Kun / Pi,30291,待核对,,https://lwh6a.com/sayhi-ai/#tickets/R-45
+R-46,2026-12-21,重启时保留待核对用量,自主协作,运行中断,否,3,Claude Code / Kun / Pi,17721,待核对,,https://lwh6a.com/sayhi-ai/#tickets/R-46
+R-47,2026-12-21,重试已发出后重启的页面提示,自主协作,运行完成,否,5,Claude Code / Kun / Pi,32206,待核对,,https://lwh6a.com/sayhi-ai/#tickets/R-47
+R-48,2026-12-21,只重试一个角色时怎样核对增量,自主协作,运行完成,否,5,Claude Code / Kun / Pi,31766,待核对,,https://lwh6a.com/sayhi-ai/#tickets/R-48
+R-49,2026-12-21,两个角色都失败后分别恢复与产品汇总,自主协作,运行完成,否,6,Claude Code / Kun / Pi,33978,待核对,,https://lwh6a.com/sayhi-ai/#tickets/R-49
+R-50,2026-12-22,排查 Kun 进程停止和隔夜服务不可用,自主协作,运行失败,否,1,Pi,,待核对,,https://lwh6a.com/sayhi-ai/#tickets/R-50
+R-51,2026-12-22,复核服务恢复、回执补查和重试提示,自主协作,运行失败,否,4,Claude Code / Kun / Pi,42878,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-51
+R-52,2026-12-22,确定恢复方案的实施边界和验收条件,自主协作,运行完成,是,4,Claude Code / Kun / Pi,33131,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-52
+R-53,2026-12-22,后端原会话可用性检查,单角色,运行失败,否,1,Kun,,待核对,,https://lwh6a.com/sayhi-ai/#tickets/R-53
+R-54,2026-12-22,本机连接状态检查,单角色,运行失败,否,1,Pi,,待核对,,https://lwh6a.com/sayhi-ai/#tickets/R-54
+R-55,2026-12-22,QA 客户端启动检查,单角色,运行失败,否,1,Claude Code,,待核对,,https://lwh6a.com/sayhi-ai/#tickets/R-55
+R-56,2026-12-22,再次检查本机连接,单角色,运行失败,否,1,Pi,,待核对,,https://lwh6a.com/sayhi-ai/#tickets/R-56
+R-57,2026-12-22,再次检查 QA 客户端,单角色,运行失败,否,1,Claude Code,,待核对,,https://lwh6a.com/sayhi-ai/#tickets/R-57
+R-58,2026-12-23,协作重试后验证原轮能否继续交接,自主协作,运行完成,是,5,Claude Code / Kun / Pi,29995,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-58
+R-59,2026-12-23,迟到的用量回执怎样补记,单角色,运行失败,否,1,Claude Code,,待核对,,https://lwh6a.com/sayhi-ai/#tickets/R-59
+R-60,2026-12-23,供应商字段缺失时的回执归属校验,单角色,运行中断,否,1,Kun,,待核对,,https://lwh6a.com/sayhi-ai/#tickets/R-60
+R-61,2026-12-23,同轮重试与空字段的反例讨论,自主协作,运行失败,否,3,Claude Code / Kun / Pi,39950,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-61
+R-62,2026-12-23,补充核对旧回执与当前模型身份,自主协作,运行完成,是,4,Claude Code / Kun / Pi,31544,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-62
+R-63,2026-12-23,重试后先提问、求助或委派再继续开发,自主协作,运行完成,是,11,Claude Code / Kun,117203,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-63
+R-64,2026-12-23,排查后端第九步在 4096 输出处停止,自主协作,运行失败,否,2,Claude Code / Kun,40696,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-64
+R-65,2026-12-23,讨论 Kun 原生长任务与只读短回复通道,自主协作,运行完成,是,4,Claude Code,127828,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-65
+R-66,2026-12-24,长任务候选的独立设计讨论与提交格式检查,自主协作,运行失败,否,1,Claude Code,20353,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-66
+R-67,2026-12-24,让外部执行环境支持独立复核的设计续办,自主协作,运行完成,是,4,Claude Code,129207,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-67
+R-68,2026-12-24,M4 完成开发后，三角色只验收新增差异,自主协作,运行完成,是,4,Claude Code,139687,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-68
+R-69,2026-12-24,增量复查停止时的中断处理和同根路径,自主协作,运行完成,是,4,Claude Code,80650,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-69
+R-70,2026-12-24,增量核对文件系统根目录与包含关系,自主协作,运行完成,是,4,Claude Code,87270,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-70
+R-71,2026-12-24,macOS 路径大小写识别的最终增量验收,自主协作,运行完成,是,4,Claude Code,47040,运行快照,,https://lwh6a.com/sayhi-ai/#tickets/R-71

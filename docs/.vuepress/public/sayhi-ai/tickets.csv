@@ -1,0 +1,86 @@
+﻿工单编号,组别,创建日期（北京时间）,工作内容,原单状态,已归档,本单执行 Token,本单调度 Token,未上报条数,已同意补丁短摘要,文件数,新增行,删除行,所在组相关公开提交,公开详情
+SH-06,长任务进展与交接,2026-12-29,长任务首屏进度、版本切换和增量加载,已同意,否,4669857,36446019,0,cd3df60c870c,6,3906,162,https://github.com/lwh6a/sayhi-ai/commit/e15030573ce33a4d3204d96afd4d6a30946db014,https://lwh6a.com/sayhi-ai/#tickets/SH-06
+SH-06.01,长任务进展与交接,2026-12-29,翻看历史时保留新进展，清理旧卡片与下载入口,等待记录,否,101126,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/e15030573ce33a4d3204d96afd4d6a30946db014,https://lwh6a.com/sayhi-ai/#tickets/SH-06.01
+SH-06.02,长任务进展与交接,2026-12-29,按尝试归并复核，保留公开说明，避免统计时间触发空刷新,等待记录,否,102396,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/e15030573ce33a4d3204d96afd4d6a30946db014,https://lwh6a.com/sayhi-ai/#tickets/SH-06.02
+SH-06.03,长任务进展与交接,2026-12-29,用完整补丁摘要归并分片复核与整单回执,等待记录,否,28137,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/e15030573ce33a4d3204d96afd4d6a30946db014,https://lwh6a.com/sayhi-ai/#tickets/SH-06.03
+SH-06.04,长任务进展与交接,2026-12-29,隔离旧页面请求，避免轮询覆盖完整重读,等待记录,否,56665,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/e15030573ce33a4d3204d96afd4d6a30946db014,https://lwh6a.com/sayhi-ai/#tickets/SH-06.04
+SH-06.05,长任务进展与交接,2026-12-29,分开各工单的刷新位置，补齐阶段模型与限额提示,等待记录,否,54647,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/e15030573ce33a4d3204d96afd4d6a30946db014,https://lwh6a.com/sayhi-ai/#tickets/SH-06.05
+SH-06.06,长任务进展与交接,2026-12-29,按时间合并主单和子单，按事件与尝试匹配复核,等待记录,否,67250,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/e15030573ce33a4d3204d96afd4d6a30946db014,https://lwh6a.com/sayhi-ai/#tickets/SH-06.06
+SH-05,预算检查与审批提醒,2026-12-29,下发前检查预算、预留复核额度和提示待审批,已同意,否,9602550,20895514,0,ce317f54035e,18,4379,81,https://github.com/lwh6a/sayhi-ai/commit/89c67f8988291eed7d4d0183b0ef4681ba8bf537,https://lwh6a.com/sayhi-ai/#tickets/SH-05
+SH-05.01,预算检查与审批提醒,2026-12-29,修复未设预算时详情页报错，保留历史工单预算状态,等待记录,否,26165,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/89c67f8988291eed7d4d0183b0ef4681ba8bf537,https://lwh6a.com/sayhi-ai/#tickets/SH-05.01
+SH-05.02,预算检查与审批提醒,2026-12-29,支持整数预算，刷新保留输入，指明继承预算的来源,等待记录,否,81998,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/89c67f8988291eed7d4d0183b0ef4681ba8bf537,https://lwh6a.com/sayhi-ai/#tickets/SH-05.02
+SH-05.03,预算检查与审批提醒,2026-12-29,允许首次单设预算，计算异常时暂停新调用,等待记录,否,31002,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/89c67f8988291eed7d4d0183b0ef4681ba8bf537,https://lwh6a.com/sayhi-ai/#tickets/SH-05.03
+SH-04,断线与额度耗尽后的恢复,2026-12-29,展示中断原因、已有结果和重新发起的风险,已同意,否,7059164,33124864,0,b32194cccc00,14,3874,52,https://github.com/lwh6a/sayhi-ai/commit/9d241de301229abfe6c6ffea8384bd3bb814c0f7,https://lwh6a.com/sayhi-ai/#tickets/SH-04
+SH-04.01,断线与额度耗尽后的恢复,2026-12-29,恢复设计拒权补核，区分不同尝试，保留恢复依据,等待记录,否,87691,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/9d241de301229abfe6c6ffea8384bd3bb814c0f7,https://lwh6a.com/sayhi-ai/#tickets/SH-04.01
+SH-04.02,断线与额度耗尽后的恢复,2026-12-29,断线后不沿用上次失败回执，明确复核退回状态,等待记录,否,114053,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/9d241de301229abfe6c6ffea8384bd3bb814c0f7,https://lwh6a.com/sayhi-ai/#tickets/SH-04.02
+SH-04.03,断线与额度耗尽后的恢复,2026-12-29,让已导入复核回执的核对和补读结果一致,等待记录,否,66258,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/9d241de301229abfe6c6ffea8384bd3bb814c0f7,https://lwh6a.com/sayhi-ai/#tickets/SH-04.03
+SH-04.04,断线与额度耗尽后的恢复,2026-12-29,明确未发送的请求不提示重复收费，排除旧补丁干扰,等待记录,否,54571,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/9d241de301229abfe6c6ffea8384bd3bb814c0f7,https://lwh6a.com/sayhi-ai/#tickets/SH-04.04
+SH-04.05,断线与额度耗尽后的恢复,2026-12-29,区分进程退出与模型失败，用同一次会话回查,等待记录,否,100605,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/9d241de301229abfe6c6ffea8384bd3bb814c0f7,https://lwh6a.com/sayhi-ai/#tickets/SH-04.05
+SH-03,让 Hub 顺序领取长任务,2026-12-29,CLI 草稿、Hub 领取和工作台任务队列,已同意,否,6374486,32065890,0,7061093102cd,15,4944,0,https://github.com/lwh6a/sayhi-ai/commit/160542390a58c966e957122fe94eda7469ac4997,https://lwh6a.com/sayhi-ai/#tickets/SH-03
+SH-03.01,让 Hub 顺序领取长任务,2026-12-29,撤回前核对请求与运行状态，避免误撤已派发任务,等待记录,否,58271,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/160542390a58c966e957122fe94eda7469ac4997,https://lwh6a.com/sayhi-ai/#tickets/SH-03.01
+SH-03.02,让 Hub 顺序领取长任务,2026-12-29,恢复期间保留仓库占用，清理失效的一次性指令,等待记录,否,100887,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/160542390a58c966e957122fe94eda7469ac4997,https://lwh6a.com/sayhi-ai/#tickets/SH-03.02
+SH-03.03,让 Hub 顺序领取长任务,2026-12-29,正确传递写入队列控制状态时的文件错误,等待记录,否,24478,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/160542390a58c966e957122fe94eda7469ac4997,https://lwh6a.com/sayhi-ai/#tickets/SH-03.03
+SH-03.04,让 Hub 顺序领取长任务,2026-12-29,排除早于领取基线的提交，明确预算边界,等待记录,否,50973,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/160542390a58c966e957122fe94eda7469ac4997,https://lwh6a.com/sayhi-ai/#tickets/SH-03.04
+SH-03.05,让 Hub 顺序领取长任务,2026-12-29,更新基线时保留分支和已锁定提交的约束,等待记录,否,43661,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/160542390a58c966e957122fe94eda7469ac4997,https://lwh6a.com/sayhi-ai/#tickets/SH-03.05
+SH-03.06,让 Hub 顺序领取长任务,2026-12-29,重启后保留未设上限的状态，识别同一条任务,等待记录,否,30963,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/160542390a58c966e957122fe94eda7469ac4997,https://lwh6a.com/sayhi-ai/#tickets/SH-03.06
+SH-03.07,让 Hub 顺序领取长任务,2026-12-29,拦截不可兑现的单任务硬上限，核对真实合入证据,等待记录,否,48115,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/160542390a58c966e957122fe94eda7469ac4997,https://lwh6a.com/sayhi-ai/#tickets/SH-03.07
+SH-02,把需求和每次修订放在一起,2026-12-29,按需求查看进度，同时保留平铺清单,已同意,否,3694771,10985172,0,b75514aed9d5,6,2611,195,https://github.com/lwh6a/sayhi-ai/commit/9d83d71e0374102fec773f86222142b49c7479d4,https://lwh6a.com/sayhi-ai/#tickets/SH-02
+SH-02.01,把需求和每次修订放在一起,2026-12-29,清除已结束工单的待批误报，保留归档主单下的子单,等待记录,否,67220,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/9d83d71e0374102fec773f86222142b49c7479d4,https://lwh6a.com/sayhi-ai/#tickets/SH-02.01
+SH-02.02,把需求和每次修订放在一起,2026-12-29,修正手机项目选择框宽度，改进分组与折叠提示,等待记录,否,46027,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/9d83d71e0374102fec773f86222142b49c7479d4,https://lwh6a.com/sayhi-ai/#tickets/SH-02.02
+SH-01,分清执行、调度和缓存用量,2026-12-28,分开统计执行、调度、缓存与未上报用量,已同意,否,5249555,8120153,0,ae844cad50cd,8,2894,321,https://github.com/lwh6a/sayhi-ai/commit/d567975aace0f11dbe6c6cb0a0a6b37637c3fcb2,https://lwh6a.com/sayhi-ai/#tickets/SH-01
+SH-01.01,分清执行、调度和缓存用量,2026-12-28,缺少尝试号或会话复用时避免重复计入未知项,等待记录,否,80770,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/d567975aace0f11dbe6c6cb0a0a6b37637c3fcb2,https://lwh6a.com/sayhi-ai/#tickets/SH-01.01
+H-16,三种动态运行图与历史回放,2026-12-28,执行泳道、协作架构和八图总览,已同意,否,3450047,38731125,0,dbcab934bb61,6,5756,0,https://github.com/lwh6a/sayhi-ai/commit/df8c8b538fad8a5daf462096ff30bc4f01b16555,https://lwh6a.com/sayhi-ai/#tickets/H-16
+H-16.01,三种动态运行图与历史回放,2026-12-28,校对历史用量、回路和长图列头,等待记录,否,121089,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/df8c8b538fad8a5daf462096ff30bc4f01b16555,https://lwh6a.com/sayhi-ai/#tickets/H-16.01
+H-16.02,三种动态运行图与历史回放,2026-12-28,跟随真实接续更新整组用量,等待记录,否,123100,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/df8c8b538fad8a5daf462096ff30bc4f01b16555,https://lwh6a.com/sayhi-ai/#tickets/H-16.02
+H-16.03,三种动态运行图与历史回放,2026-12-28,校对历史补丁时间、统计依据和节点布局,等待记录,否,101394,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/df8c8b538fad8a5daf462096ff30bc4f01b16555,https://lwh6a.com/sayhi-ai/#tickets/H-16.03
+H-16.04,三种动态运行图与历史回放,2026-12-28,保留子单各自的人工决定,等待记录,否,47717,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/df8c8b538fad8a5daf462096ff30bc4f01b16555,https://lwh6a.com/sayhi-ai/#tickets/H-16.04
+H-16.05,三种动态运行图与历史回放,2026-12-28,优化拖动、手机布局、键盘与跟随操作,等待记录,否,124912,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/df8c8b538fad8a5daf462096ff30bc4f01b16555,https://lwh6a.com/sayhi-ai/#tickets/H-16.05
+H-16.06,三种动态运行图与历史回放,2026-12-28,统一当前补丁的审批显示,等待记录,否,73421,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/df8c8b538fad8a5daf462096ff30bc4f01b16555,https://lwh6a.com/sayhi-ai/#tickets/H-16.06
+H-16.07,三种动态运行图与历史回放,2026-12-28,把流式片段合并成可读的交接记录,等待记录,否,132379,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/df8c8b538fad8a5daf462096ff30bc4f01b16555,https://lwh6a.com/sayhi-ai/#tickets/H-16.07
+H-15,给异常工单增加可撤销归档,2026-12-28,归档时保留原始会话、审批和用量,已同意,否,2778263,13259375,0,91521f161f92,9,1512,48,https://github.com/lwh6a/sayhi-ai/commit/1ad96aed54505eb0fc5a6078b954245f4e01d7f3,https://lwh6a.com/sayhi-ai/#tickets/H-15
+H-15.01,给异常工单增加可撤销归档,2026-12-28,处理首次调度排队与并发归档操作,等待记录,否,45616,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/1ad96aed54505eb0fc5a6078b954245f4e01d7f3,https://lwh6a.com/sayhi-ai/#tickets/H-15.01
+H-14,统一工作台入口,2026-12-28,统一入口查看获准项目，按补丁准确审批,已同意,否,3144727,17697819,0,b8266e51572e,9,2412,128,https://github.com/lwh6a/sayhi-ai/commit/3bf0b8c0af75a0b560e591cba61696695c5eb370,https://lwh6a.com/sayhi-ai/#tickets/H-14
+H-14.01,统一工作台入口,2026-12-28,修正旧链接、项目范围和清空筛选,等待记录,否,54441,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/3bf0b8c0af75a0b560e591cba61696695c5eb370,https://lwh6a.com/sayhi-ai/#tickets/H-14.01
+H-13,设计接续时重启 Hub 的核对手册,2026-12-26,记录设计接续时重启 Hub 的核对方法,已同意,否,280777,7341422,0,46635385fbd4,1,10,0,https://github.com/lwh6a/sayhi-ai/commit/381510951f3e79b29a74be8a9faad27a2c0bd2e4,https://lwh6a.com/sayhi-ai/#tickets/H-13
+H-12,设计权限被拒后的接续演练,2026-12-25,首次真实读取被拒，设计阶段未自动接续,执行失败,是,41229,33421321,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/c198fafe7b6478a45d42dbc40b1e05c3c035ff02,https://lwh6a.com/sayhi-ai/#tickets/H-12
+H-12.01,设计权限被拒后的接续演练,2026-12-25,识别真实权限拒绝，保留一次受控接续,已同意,否,1903165,,0,be9864e67560,3,562,49,https://github.com/lwh6a/sayhi-ai/commit/c198fafe7b6478a45d42dbc40b1e05c3c035ff02,https://lwh6a.com/sayhi-ai/#tickets/H-12.01
+H-12.02,设计权限被拒后的接续演练,2026-12-25,校正设计步骤标识与次数统计,等待记录,否,91996,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/c198fafe7b6478a45d42dbc40b1e05c3c035ff02,https://lwh6a.com/sayhi-ai/#tickets/H-12.02
+H-12.03,设计权限被拒后的接续演练,2026-12-26,候选版第二次真实拒绝，缺少足够的终态证据,执行失败,是,41477,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/c198fafe7b6478a45d42dbc40b1e05c3c035ff02,https://lwh6a.com/sayhi-ai/#tickets/H-12.03
+H-12.04,设计权限被拒后的接续演练,2026-12-26,补核真实权限拒绝并保留首轮回执，复核要求修改,复核退回,是,5452611,,0,,7,1919,58,https://github.com/lwh6a/sayhi-ai/commit/c198fafe7b6478a45d42dbc40b1e05c3c035ff02,https://lwh6a.com/sayhi-ai/#tickets/H-12.04
+H-12.05,设计权限被拒后的接续演练,2026-12-26,补充只读的原生证据核对入口,等待记录,否,30091,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/c198fafe7b6478a45d42dbc40b1e05c3c035ff02,https://lwh6a.com/sayhi-ai/#tickets/H-12.05
+H-12.06,设计权限被拒后的接续演练,2026-12-26,分开展示调度说明和设计证据,等待记录,否,32040,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/c198fafe7b6478a45d42dbc40b1e05c3c035ff02,https://lwh6a.com/sayhi-ai/#tickets/H-12.06
+H-12.07,设计权限被拒后的接续演练,2026-12-26,工作台显示原生补核、接续和重启前后的对照,已同意,否,3658115,,0,9e0fdf7c6e92,3,875,11,https://github.com/lwh6a/sayhi-ai/commit/c198fafe7b6478a45d42dbc40b1e05c3c035ff02,https://lwh6a.com/sayhi-ai/#tickets/H-12.07
+H-12.08,设计权限被拒后的接续演练,2026-12-26,把原生补核与 Hub 自动接续连起来,等待记录,否,92815,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/c198fafe7b6478a45d42dbc40b1e05c3c035ff02,https://lwh6a.com/sayhi-ai/#tickets/H-12.08
+H-12.09,设计权限被拒后的接续演练,2026-12-26,Hub 与 CLI 核对设计拒绝、一次接续和重启去重,已同意,否,167670,,0,ee6cf760c740,7,2024,60,https://github.com/lwh6a/sayhi-ai/commit/c198fafe7b6478a45d42dbc40b1e05c3c035ff02,https://lwh6a.com/sayhi-ai/#tickets/H-12.09
+H-12.10,设计权限被拒后的接续演练,2026-12-26,修正真实自动交接与时间排序,等待记录,否,86623,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/c198fafe7b6478a45d42dbc40b1e05c3c035ff02,https://lwh6a.com/sayhi-ai/#tickets/H-12.10
+H-12.11,设计权限被拒后的接续演练,2026-12-26,校准设计阶段状态与接续标识,等待记录,否,80739,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/c198fafe7b6478a45d42dbc40b1e05c3c035ff02,https://lwh6a.com/sayhi-ai/#tickets/H-12.11
+H-11,让首次设计只读任务简报,2026-12-25,首次设计使用完整简报，减少读取文件的需要,已同意,否,2365088,2588189,0,a34f2c963c37,6,620,40,https://github.com/lwh6a/sayhi-ai/commit/e53f16f982450c11096b9e4c2a656662a5e7ab46,https://lwh6a.com/sayhi-ai/#tickets/H-11
+H-10,审批文案和模型限额接续,2026-12-25,修复重复审批文案并支持限额后的 Neon 接续,已同意,否,3325355,10766115,0,bd7a84d920be,6,463,64,https://github.com/lwh6a/sayhi-ai/commit/df4ef7fe9d609e2b213bb55280c12ef43a9bcdf2,https://lwh6a.com/sayhi-ai/#tickets/H-10
+H-10.01,审批文案和模型限额接续,2026-12-25,准备各阶段使用 Neon 的启动选项,等待记录,否,34132,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/df4ef7fe9d609e2b213bb55280c12ef43a9bcdf2,https://lwh6a.com/sayhi-ai/#tickets/H-10.01
+H-10.02,审批文案和模型限额接续,2026-12-25,明确设计阶段只读简报，不调用工具,等待记录,否,26325,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/df4ef7fe9d609e2b213bb55280c12ef43a9bcdf2,https://lwh6a.com/sayhi-ai/#tickets/H-10.02
+H-09,Hub 自主交接与可读时间线,2026-12-25,Hub 自动交接与分步工作台,已同意,否,6555762,38768133,0,1c828eeb9ec0,12,7229,526,https://github.com/lwh6a/sayhi-ai/commit/ab55e7c05871e7fd3f6ea4d9bec8a04580231c0e,https://lwh6a.com/sayhi-ai/#tickets/H-09
+H-09.01,Hub 自主交接与可读时间线,2026-12-25,产品与后端讨论如何呈现每次交接,等待记录,否,76360,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/ab55e7c05871e7fd3f6ea4d9bec8a04580231c0e,https://lwh6a.com/sayhi-ai/#tickets/H-09.01
+H-09.02,Hub 自主交接与可读时间线,2026-12-25,让工作台按目标、步骤和回复组织内容,等待记录,否,127304,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/ab55e7c05871e7fd3f6ea4d9bec8a04580231c0e,https://lwh6a.com/sayhi-ai/#tickets/H-09.02
+H-09.03,Hub 自主交接与可读时间线,2026-12-25,核对同一工单的五小时限额和审批条件,等待记录,否,120225,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/ab55e7c05871e7fd3f6ea4d9bec8a04580231c0e,https://lwh6a.com/sayhi-ai/#tickets/H-09.03
+H-09.04,Hub 自主交接与可读时间线,2026-12-25,把每次分派与对应答复放在一起,等待记录,否,146294,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/ab55e7c05871e7fd3f6ea4d9bec8a04580231c0e,https://lwh6a.com/sayhi-ai/#tickets/H-09.04
+H-09.05,Hub 自主交接与可读时间线,2026-12-25,核对大补丁复核对工作台事件的覆盖,等待记录,否,116140,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/ab55e7c05871e7fd3f6ea4d9bec8a04580231c0e,https://lwh6a.com/sayhi-ai/#tickets/H-09.05
+H-09.06,Hub 自主交接与可读时间线,2026-12-25,区分讨论内容与真实执行错误,等待记录,否,106657,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/ab55e7c05871e7fd3f6ea4d9bec8a04580231c0e,https://lwh6a.com/sayhi-ai/#tickets/H-09.06
+H-09.07,Hub 自主交接与可读时间线,2026-12-25,保护隔离副本，限制重复尝试,等待记录,否,146737,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/ab55e7c05871e7fd3f6ea4d9bec8a04580231c0e,https://lwh6a.com/sayhi-ai/#tickets/H-09.07
+H-09.08,Hub 自主交接与可读时间线,2026-12-25,仅依据明确的限额回执切换模型,等待记录,否,114011,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/ab55e7c05871e7fd3f6ea4d9bec8a04580231c0e,https://lwh6a.com/sayhi-ai/#tickets/H-09.08
+H-09.09,Hub 自主交接与可读时间线,2026-12-25,突出复核结论和当前进度,等待记录,否,127605,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/ab55e7c05871e7fd3f6ea4d9bec8a04580231c0e,https://lwh6a.com/sayhi-ai/#tickets/H-09.09
+H-09.10,Hub 自主交接与可读时间线,2026-12-25,人工决定生效后清除待审批提示,等待记录,否,124229,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/ab55e7c05871e7fd3f6ea4d9bec8a04580231c0e,https://lwh6a.com/sayhi-ai/#tickets/H-09.10
+H-09.11,Hub 自主交接与可读时间线,2026-12-25,让 Claude Code 也能完整复核大补丁,等待记录,否,114453,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/ab55e7c05871e7fd3f6ea4d9bec8a04580231c0e,https://lwh6a.com/sayhi-ai/#tickets/H-09.11
+H-09.12,Hub 自主交接与可读时间线,2026-12-25,首屏按当前补丁展示状态,等待记录,否,118576,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/ab55e7c05871e7fd3f6ea4d9bec8a04580231c0e,https://lwh6a.com/sayhi-ai/#tickets/H-09.12
+H-09.13,Hub 自主交接与可读时间线,2026-12-25,逐项核对当前补丁的审批和接续条件,等待记录,否,113886,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/ab55e7c05871e7fd3f6ea4d9bec8a04580231c0e,https://lwh6a.com/sayhi-ai/#tickets/H-09.13
+H-09.14,Hub 自主交接与可读时间线,2026-12-25,修正补丁引用的类型,等待记录,否,38532,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/ab55e7c05871e7fd3f6ea4d9bec8a04580231c0e,https://lwh6a.com/sayhi-ai/#tickets/H-09.14
+H-09.15,Hub 自主交接与可读时间线,2026-12-25,避免对已经退回的原补丁重复发起复核,等待记录,否,76196,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/ab55e7c05871e7fd3f6ea4d9bec8a04580231c0e,https://lwh6a.com/sayhi-ai/#tickets/H-09.15
+H-08,跨工单汇总一次需求的全过程,2026-12-25,一条需求汇总多智能体过程与用量,已同意,否,1907293,12476699,0,af539c4fa16e,8,543,19,https://github.com/lwh6a/sayhi-ai/commit/d3db6f84b3e5a47f6fce5bc58eb30e6024380fc0,https://lwh6a.com/sayhi-ai/#tickets/H-08
+H-08.01,跨工单汇总一次需求的全过程,2026-12-25,产品与后端通过 Antigravity 讨论需求,等待记录,否,61424,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/d3db6f84b3e5a47f6fce5bc58eb30e6024380fc0,https://lwh6a.com/sayhi-ai/#tickets/H-08.01
+H-08.02,跨工单汇总一次需求的全过程,2026-12-25,补齐汇总失败提示与原单入口,等待记录,否,393486,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/d3db6f84b3e5a47f6fce5bc58eb30e6024380fc0,https://lwh6a.com/sayhi-ai/#tickets/H-08.02
+H-07,隔离新旧补丁的复核状态,2026-12-25,新补丁等待复核时隔离历史回执,等待记录,否,67775,,0,,,,,,https://lwh6a.com/sayhi-ai/#tickets/H-07
+H-06,只根据有效的人工决定展示状态,2026-12-25,仅依据有效人工决定显示审批状态,等待记录,否,60702,,0,,,,,,https://lwh6a.com/sayhi-ai/#tickets/H-06
+H-05,区分当前会话与阶段累计,2026-12-25,切换执行器时区分会话用量和阶段累计,等待记录,否,113900,,0,,,,,,https://lwh6a.com/sayhi-ai/#tickets/H-05
+H-04,模型选择和原生独立复核,2026-12-25,选择模型、独立复核和显示用量,已同意,否,7828305,29820963,0,26c634594a33,5,774,297,https://github.com/lwh6a/sayhi-ai/commit/ae28afb283b9e12a49de53d623f0f1c14b42b8bb,https://lwh6a.com/sayhi-ai/#tickets/H-04
+H-03,跨模型复核的边界,2026-12-25,产品、后端与 QA 确认跨模型复核边界,讨论完成,否,58292,,0,,,,,,https://lwh6a.com/sayhi-ai/#tickets/H-03
+H-02,三角色评审模型使用顺序,2026-12-24,三角色讨论优先使用火山方舟的协作方式,讨论完成,否,67110,8958265,0,,,,,,https://lwh6a.com/sayhi-ai/#tickets/H-02
+H-01,把外部协作接入 Codex Hooks,2026-12-24,外部执行过程与 Codex Hooks 接入,已同意,否,5401446,103514183,1,09b7fef6dc2c,16,7675,0,https://github.com/lwh6a/sayhi-ai/commit/84c477ebc68ddd6fd74962b7f56fcb43e8c5fa4b,https://lwh6a.com/sayhi-ai/#tickets/H-01

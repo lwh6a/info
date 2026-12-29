@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f8f6ee">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="SayHi AI 开源项目导览。回放从需求到代码合入的协作过程，学习配置 Spring Boot、Pi、飞书、Codex Hooks 与多智能体工作台，浏览 85 张历史工单。">
+  <meta property="og:title" content="SayHi AI · 多智能体开发工作台">
+  <meta property="og:description" content="从一个需求到一次合入。协作回放、配置教程与 85 张真实工单的公开摘要。">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://lwh6a.com/sayhi-ai/">
+  <link rel="canonical" href="https://lwh6a.com/sayhi-ai/">
+  <link rel="icon" type="image/svg+xml" href="mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <title>SayHi AI · 多智能体开发工作台</title>
+</head>
+<body>
+  <a class="skip" href="#main">跳到正文</a>
+  <header class="topbar">
+    <div class="wrap bar">
+      <a class="brand" href="#home"><img src="mark.svg" width="38" height="38" alt="">SayHi AI</a>
+      <nav aria-label="项目导航">
+        <a href="#home">项目概览</a>
+        <a href="#guide">配置教程</a>
+        <a href="#tickets">工单档案</a>
+        <a href="#roadmap">开发计划</a>
+      </nav>
+      <div class="outlinks">
+        <a href="/" class="backhome">个人主页</a>
+        <a href="https://github.com/lwh6a/sayhi-ai" target="_blank" rel="noopener" class="repo">GitHub <span aria-hidden="true">↗</span></a>
+      </div>
+    </div>
+  </header>
+  <main id="main" tabindex="-1" class="wrap">
+    <section class="hero" id="overview">
+      <div class="intro">
+        <div class="eyebrow"><span class="dot"></span>开源项目 <i></i> Spring Boot × Pi</div>
+        <h1>SayHi <span>AI</span><svg aria-hidden="true" viewBox="0 0 60 60"><path d="M30 4v52M4 30h52M12 12l36 36M12 48l36-36"/></svg></h1>
+        <h2>给项目配一支 AI 团队</h2>
+        <p>产品、后端和 QA 一起评审需求。Hub 安排设计、开发和独立复核，最后由你审批代码。</p>
+        <div class="actions">
+          <a class="button primary" href="#guide">开始配置 <span aria-hidden="true">→</span></a>
+          <a class="button" href="#tickets">浏览 85 张工单</a>
+        </div>
+      </div>
+      <div id="player" class="player paper" aria-label="SH-06 工单回放">
+        <noscript>
+          <h2>SH-06 · 长任务进展与交接</h2>
+          <p>简报 → 方案 → 隔离开发 → 独立复核 → 人工审批 → 合入代码</p>
+          <p>请启用 JavaScript 查看交互回放与检索，或直接阅读<a href="guide.md">配置教程</a>和<a href="tickets.csv">工单清单</a>。</p>
+        </noscript>
+      </div>
+    </section>
+    <div id="more"></div>
+    <section id="view" hidden></section>
+  </main>
+  <footer>
+    <div class="wrap foot">
+      <a href="/" class="author">← lwh6a.com</a>
+      <span>公开快照 · 2026.12.29 · 不连接本机工作台</span>
+      <span class="downloads"><a href="guide.md" download>教程 MD ↓</a><a href="tickets.csv" download>工单 CSV ↓</a></span>
+    </div>
+  </footer>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
