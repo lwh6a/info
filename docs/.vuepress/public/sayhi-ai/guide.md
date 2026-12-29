@@ -707,3 +707,125 @@ python3 -I .git/sayhi-site/publish.py --sync
 [站点源码](https://github.com/lwh6a/info/tree/master/docs/.vuepress/public/sayhi-ai)
 [同步程序与维护说明](https://github.com/lwh6a/info/tree/master/tools/sayhi)
 [SayHi AI 源码](https://github.com/lwh6a/sayhi-ai)
+
+## 22 SH-01 · 分清执行、调度和缓存用量
+
+单独看模型执行与 Codex 调度，也能切换当前工单和整个需求。已计入输入的缓存不会再次相加。
+
+### 使用与核对
+
+- 打开一张已有主单，在用量区分别看模型执行和 Codex 调度。点选修订单核对本单明细，再回主单核对总额。
+- 选一条有缓存的回执，检查输入是否已经包含缓存。未上报条数应独立显示，不要把它换算成费用。
+- Web 工作台。按第 11 章打开本机工作台，刷新页面后在原工单核对视图和数据。
+- Hub。按第 2 章构建。确认没有执行中的任务，再用原项目标识和数据目录启动新版本。
+- CLI。沿用第 11 章的 CLI 路径，在项目根目录先执行 `node "$CLI" --help` 核对命令。
+
+### 版本依据
+
+2026-12-29 · `d567975` · 8 个文件，新增 2,894 行，删除 321 行。
+
+[查看 SH-01 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/d567975aace0f11dbe6c6cb0a0a6b37637c3fcb2)
+[查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/d567975aace0f11dbe6c6cb0a0a6b37637c3fcb2/README.md)
+[查看本次更新的 CLI 说明](https://github.com/lwh6a/sayhi-ai/blob/d567975aace0f11dbe6c6cb0a0a6b37637c3fcb2/sayhi-agent-cli/README.md)
+
+## 23 SH-02 · 把需求和每次修订放在一起
+
+从一条需求展开就能查到它的修订与审查。需要人工决定时，打开具体的补丁，避免在另一张工单上误操作。
+
+### 使用与核对
+
+- 在收件箱按需求查看，打开有子单的主单。切到逐张查看，再从修订单返回它所属的需求。
+- 逐一核对主单、修订次数和待处理版本。子单有历史记录时，无需再次提交主单。
+- Web 工作台。按第 11 章打开本机工作台，刷新页面后在原工单核对视图和数据。
+- Hub。按第 2 章构建。确认没有执行中的任务，再用原项目标识和数据目录启动新版本。
+- CLI。沿用第 11 章的 CLI 路径，在项目根目录先执行 `node "$CLI" --help` 核对命令。
+
+### 版本依据
+
+2026-12-29 · `9d83d71` · 6 个文件，新增 2,611 行，删除 195 行。
+
+[查看 SH-02 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/9d83d71e0374102fec773f86222142b49c7479d4)
+[查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/9d83d71e0374102fec773f86222142b49c7479d4/README.md)
+[查看本次更新的 CLI 说明](https://github.com/lwh6a/sayhi-ai/blob/9d83d71e0374102fec773f86222142b49c7479d4/sayhi-agent-cli/README.md)
+
+## 24 SH-03 · 让 Hub 顺序领取长任务
+
+任务先写草稿，确认后入队。Hub 按依赖、优先级和入队时间领取，前置任务需要合入时必须有提交证据。
+
+### 使用与核对
+
+- 按第 17 章只创建草稿，分别填写基线、交付范围和优先级。让第二张任务依赖第一张的合入结果。
+- 先查看队列和阻塞原因。只有在确认预算、模型与依赖后再启用领取，避免为演示触发真实开销。
+- Web 工作台。按第 11 章打开本机工作台，刷新页面后在原工单核对视图和数据。
+- Hub。按第 2 章构建。确认没有执行中的任务，再用原项目标识和数据目录启动新版本。
+- CLI。沿用第 11 章的 CLI 路径，在项目根目录先执行 `node "$CLI" --help` 核对命令。
+- 差异涉及 `SAYHI_EXTERNAL_DIR`。使用仓库外的私有工单目录。
+
+### 版本依据
+
+2026-12-29 · `1605423` · 15 个文件，新增 4,944 行，删除 0 行。
+
+[查看 SH-03 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/160542390a58c966e957122fe94eda7469ac4997)
+[查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/160542390a58c966e957122fe94eda7469ac4997/README.md)
+[查看本次更新的 CLI 说明](https://github.com/lwh6a/sayhi-ai/blob/160542390a58c966e957122fe94eda7469ac4997/sayhi-agent-cli/README.md)
+
+## 25 SH-04 · 断线与额度耗尽后的恢复
+
+断线后先确认请求有没有发出去。已经拿到的结果可以补读，只有符合条件的失败步骤才重新发起。
+
+### 使用与核对
+
+- 从异常工单进入恢复信息，先对照工单、客户端尝试和已保存回执。按第 18 章执行只读状态查询。
+- 有原生结果时先核对它。缺少回执或仍在执行时不要重发，避免重复计费。
+- Web 工作台。按第 11 章打开本机工作台，刷新页面后在原工单核对视图和数据。
+- Hub。按第 2 章构建。确认没有执行中的任务，再用原项目标识和数据目录启动新版本。
+- CLI。沿用第 11 章的 CLI 路径，在项目根目录先执行 `node "$CLI" --help` 核对命令。
+- 差异涉及 `SAYHI_PROJECT_ID`。核对项目标识，避免误接入其他项目。
+- 差异涉及 `SAYHI_EXTERNAL_DIR`。使用仓库外的私有工单目录。
+
+### 版本依据
+
+2026-12-29 · `9d241de` · 14 个文件，新增 3,874 行，删除 52 行。
+
+[查看 SH-04 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/9d241de301229abfe6c6ffea8384bd3bb814c0f7)
+[查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/9d241de301229abfe6c6ffea8384bd3bb814c0f7/README.md)
+[查看本次更新的 CLI 说明](https://github.com/lwh6a/sayhi-ai/blob/9d241de301229abfe6c6ffea8384bd3bb814c0f7/sayhi-agent-cli/README.md)
+
+## 26 SH-05 · 预算检查与审批提醒
+
+下一次请求发出前先核算余额，给独立复核留出额度。标签页和蓝点区分执行中、预算暂停和待本人审批。
+
+### 使用与核对
+
+- 在任务预算中分别设置总软上限和独立复核预留，确认是否包含调度用量。用收件箱待审批标记打开原单。
+- 核对剩余额度与已记录回执，再比对审批区和复核区的补丁摘要。提醒本身不会提交决定。
+- Web 工作台。按第 11 章打开本机工作台，刷新页面后在原工单核对视图和数据。
+- Hub。按第 2 章构建。确认没有执行中的任务，再用原项目标识和数据目录启动新版本。
+- CLI。沿用第 11 章的 CLI 路径，在项目根目录先执行 `node "$CLI" --help` 核对命令。
+- 差异涉及 `SAYHI_EXTERNAL_DIR`。使用仓库外的私有工单目录。
+
+### 版本依据
+
+2026-12-29 · `89c67f8` · 18 个文件，新增 4,379 行，删除 81 行。
+
+[查看 SH-05 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/89c67f8988291eed7d4d0183b0ef4681ba8bf537)
+[查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/89c67f8988291eed7d4d0183b0ef4681ba8bf537/README.md)
+[查看本次更新的 CLI 说明](https://github.com/lwh6a/sayhi-ai/blob/89c67f8988291eed7d4d0183b0ef4681ba8bf537/sayhi-agent-cli/README.md)
+
+## 27 SH-06 · 长任务进展与交接
+
+一张工单持续运行时，打开首页就能看到谁在做、最近完成了什么、接下来等谁。翻看旧记录时，新增事件不会打断阅读。
+
+### 使用与核对
+
+- 在已有长任务中选执行泳道，点最近一次交接。打开复核记录，切换到前一个补丁，再回到当前版本。
+- 查看历史时保留阅读位置。返回最新进展后，对照版本摘要和对应复核回执，按主单与修订单拆开看用量。
+- Web 工作台。按第 11 章打开本机工作台，刷新页面后在原工单核对视图和数据。
+- Hub。按第 2 章构建。确认没有执行中的任务，再用原项目标识和数据目录启动新版本。
+
+### 版本依据
+
+2026-12-29 · `e150305` · 6 个文件，新增 3,906 行，删除 162 行。
+
+[查看 SH-06 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/e15030573ce33a4d3204d96afd4d6a30946db014)
+[查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/e15030573ce33a4d3204d96afd4d6a30946db014/README.md)

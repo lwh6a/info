@@ -1,4 +1,4 @@
-// 公开快照 · 2026-12-29 · 北京时间。每条仅保留展示需要的字段。
+// 已核验的公开交付与历史档案 · 日期均为北京时间。
 export const archive = [
   {
     "id": "SH-06",
@@ -97,7 +97,8 @@ export const archive = [
         1616,
         113
       ]
-    ]
+    ],
+    "release": "2026-12-29"
   },
   {
     "id": "SH-05",
@@ -235,7 +236,8 @@ export const archive = [
         741,
         13
       ]
-    ]
+    ],
+    "release": "2026-12-29"
   },
   {
     "id": "SH-04",
@@ -367,7 +369,8 @@ export const archive = [
         367,
         4
       ]
-    ]
+    ],
+    "release": "2026-12-29"
   },
   {
     "id": "SH-03",
@@ -518,7 +521,8 @@ export const archive = [
         38,
         0
       ]
-    ]
+    ],
+    "release": "2026-12-29"
   },
   {
     "id": "SH-02",
@@ -589,7 +593,8 @@ export const archive = [
         53,
         7
       ]
-    ]
+    ],
+    "release": "2026-12-29"
   },
   {
     "id": "SH-01",
@@ -663,7 +668,8 @@ export const archive = [
         731,
         86
       ]
-    ]
+    ],
+    "release": "2026-12-29"
   },
   {
     "id": "H-16",
