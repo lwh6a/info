@@ -250,3 +250,5 @@ dialog::backdrop{background:#09272882;backdrop-filter:blur(3px)}
  .article,.reading{overflow:visible}
  .reading table,pre{white-space:pre-wrap;overflow-wrap:anywhere;overflow:visible}
 }
+#step-link{display:inline-flex;align-items:center;gap:.7em;color:var(--lime);font-size:13px}
+#step-link:hover,#step-link:focus-visible{text-decoration:underline;text-underline-offset:4px}

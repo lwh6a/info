@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>实战 9 · 主 Agent 如何带一个小组交付 · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css"></head>
 <body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
-<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/09">查看对应动图 ↗</a></nav><div class="check">项目实战 09 · 本文保留当时的版本和旧称 Code Desk。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 9 · 主 Agent 如何带一个小组交付</h1>
+<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/09">查看对应动图 ↗</a></nav><div class="check">项目实战 09 · 原版信息与旧称按当时记录保留，示例中的引擎名和函数名按当前工作区统一。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 9 · 主 Agent 如何带一个小组交付</h1>
 <p>先看一个决定。做订单列表时，后端要新增 <code>OrderStatus.canCancel()</code>，前端要调用它。前端和后端明明修改两个文件，为什么还要排先后顺序？</p>
 <p><strong>文件边界决定能不能合并，接口依赖决定要不要先交接。</strong> 如果方法名、返回类型和含义都约定好了，两个人可以同时做。如果这些还得由后端决定，最好等它先给出接口说明。两条路最后都要一起验收。</p>
 <p>本课沿用<a href="../lab-07/">第七课的任务清单</a>和<a href="../lab-08/">第八课的独立复核</a>。第七课解决“做哪几件事”，第八课解决“依据够不够”，这一课把“谁来做、谁等谁、什么算交齐”接进自研循环。</p>
@@ -35,15 +35,15 @@
 </table>
 <p>在 macOS 版 IDEA 里按两次 Shift 搜文件名，按 ⌘L 跳行，⌘B 进定义，⌘⌥← 回到调用处。想看我具体改了什么，打开 0.7.0 到 0.8.0 的逐行差异。0.8.0 已含全部改动，无需重复应用补丁。</p>
 <p>如果只读十分钟，先走一遍这条路径。</p>
-<pre><code class="language-text">主 Agent 的 runDeskCore
+<pre><code class="language-text">主 Agent 的 runSayHiCore
   → executeTool(&quot;delegate_work&quot;)
     → dispatch 核对分工，建立本批成员
-    → productWork     → 新 runDeskCore → submit_scenarios
-    → developmentWork → 新 runDeskCore → submit_work
+    → productWork     → 新 runSayHiCore → submit_scenarios
+    → developmentWork → 新 runSayHiCore → submit_work
     → 合并内存中的候选，生成带 E 编号的差异
   ← toolResult 交回主 Agent 的原消息数组
   → executeTool(&quot;submit_team&quot;) 核对每个 T 编号
-  → evaluateCandidate → 新 runDeskCore → submit_review
+  → evaluateCandidate → 新 runSayHiCore → submit_review
   → 退回重派，或结束生成，交给人审阅
 </code></pre>
 <p>关键问题是“哪一个循环在等待”。主循环执行到 <code>await tool.execute(...)</code> 就挂起了。等待期间，宿主程序能启动新的子循环。主模型下一次收到的是工具结果，子模型的整段对话留在子循环内部。</p>
@@ -93,7 +93,7 @@
 <li><strong>定义角色</strong>。在 <code>src/contracts.ts:331</code> 读 <code>teamLimits</code> 和 <code>teamRoles</code>。每个角色能做什么，要继续看各自的 <code>systemPrompt</code> 和 <code>tools</code>。</li>
 <li><strong>创建一次小组</strong>。在 <code>src/main.ts:133</code> 检查自研引擎、任务清单、生成阶段和独立复核，再到 <code>src/team.ts:10</code> 看 <code>createTeam</code>。它给本次协作一个 UUID，检查角色模型是否属于同一连接。此时尚未向成员发请求。</li>
 <li><strong>实例化成员</strong>。在 <code>src/delegation.ts:154</code> 创建一批，<code>src/team.ts:23</code> 的 <code>queueMember</code> 加入产品、本次需要的开发和复核。成员编号如 <code>R1-backend</code>，只在本次小组内唯一。重派时会出现 <code>R2-backend</code>。</li>
-<li><strong>真正开始工作</strong>。<code>src/team.ts:41</code> 的 <code>runMember</code> 绑定成员模型、身份、停止信号和进度回调。具体工作函数随后调用 <code>runDeskCore</code>。到 <code>src/agent-core.ts:48</code>，你能看到每次都从新的 <code>messages</code> 开始。</li>
+<li><strong>真正开始工作</strong>。<code>src/team.ts:41</code> 的 <code>runMember</code> 绑定成员模型、身份、停止信号和进度回调。具体工作函数随后调用 <code>runSayHiCore</code>。到 <code>src/agent-core.ts:48</code>，你能看到每次都从新的 <code>messages</code> 开始。</li>
 </ol>
 <table>
 <thead>
@@ -189,7 +189,7 @@
 </ul>
 <p>为什么还需要第二层？模型给前后端都填 <code>[1]</code> 时，两个数组都符合类型声明。只有程序拿本轮清单对照，才知道 T1 重复且 T2 无人负责。</p>
 <h2>4. 看一条消息如何从产品送到开发</h2>
-<p>先读 <code>src/delegation.ts:79</code>。产品的 <code>runDeskCore</code> 只有一个工具，要求一次提交全体场景。比如 <code>submit_scenarios</code> 返回的参数可以是下面这样。</p>
+<p>先读 <code>src/delegation.ts:79</code>。产品的 <code>runSayHiCore</code> 只有一个工具，要求一次提交全体场景。比如 <code>submit_scenarios</code> 返回的参数可以是下面这样。</p>
 <pre><code class="language-json">{
   &quot;items&quot;: [
     {&quot;id&quot;: 1, &quot;example&quot;: &quot;PENDING 允许取消，PAID 和 CANCELLED 都不允许。&quot;},

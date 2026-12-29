@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>实战 11 · 一条待办怎样唤醒 Agent 团队 · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css"></head>
 <body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
-<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/11">查看对应动图 ↗</a></nav><div class="check">项目实战 11 · 本文保留当时的版本和旧称 Code Desk。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 11 · 一条待办怎样唤醒 Agent 团队</h1>
+<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/11">查看对应动图 ↗</a></nav><div class="check">项目实战 11 · 原版信息与旧称按当时记录保留，示例中的引擎名和函数名按当前工作区统一。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 11 · 一条待办怎样唤醒 Agent 团队</h1>
 <p>上午 10 点，你给订单项目开了半小时值守。10 点 05 分，一位同事通过项目里的 <code>TASKS.md</code> 加了一条需求。10 点 06 分，产品 Agent 在群里问你“这次只显示取消资格，还是也允许点击取消？”此时你还没给客户端发过一句话。</p>
 <p>这几分钟里，谁发现了需求？谁决定应该花模型额度？如果你一直没回答，什么机制会阻止团队继续推演尚未确认的决定？</p>
 <p>本课用 Pi 1.10.0 和 Code Desk 0.10.0 的源码回答这三个问题。案例是按源码推演的教学示例。本次只做编译、打包和静态核对，未向真实模型发消息，未执行测试或运行客户端联调。实际发言、接话顺序和费用取决于所选模型。</p>
@@ -118,7 +118,7 @@ TASKS.md 变化 ├─→ ProjectWatch.check    现在有新事实吗，是否�
                        └─→ ProjectWatch.run
                             └─→ Discussion.run      第十课，轮到谁接话
                                  └─→ speak
-                                      └─→ runDeskCore    第四课，调用模型与本地工具
+                                      └─→ runSayHiCore    第四课，调用模型与本地工具
                                            └─→ reserveRequest
                                                 └─→ streamSimple
 </code></pre>
@@ -346,7 +346,7 @@ const response = stream(context, { signal, maxTokens: activity.outputLimit });
 </code></pre>
 <p>在 IDEA 中按下面的顺序追一次请求。</p>
 <ol>
-<li><code>src/discussion.ts:117</code> 将自动讨论的 <code>reserve</code> 传给 <code>runDeskCore</code>。每名成员这次只允许一次请求，发言工具提交后结束。</li>
+<li><code>src/discussion.ts:117</code> 将自动讨论的 <code>reserve</code> 传给 <code>runSayHiCore</code>。每名成员这次只允许一次请求，发言工具提交后结束。</li>
 <li><code>src/project-watch.ts:203</code> 检查来源、期限、取消和剩余额度。全组的 <code>state.used</code> 和本议题的 <code>topic.origin.requests</code> 各加一。</li>
 <li><code>src/discussion.ts:120</code> 再更新本轮请求数，发布并保存进度。若 <code>src/project-watch.ts:97</code> 无法保存，撤销授权、取消运行，检查取消信号后阻止后续发送。</li>
 <li><code>src/agent.ts:270</code> 创建模型客户端，<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/api/openai-completions.ts">Pi 的协议层</a> 负责流式通信。<code>src/agent.ts:286</code> 使用 <code>streamSimple</code>，这条路径设置 <code>maxRetries: 0</code>。</li>

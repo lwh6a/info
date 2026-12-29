@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>实战 4 · 在 Code Desk 里自己实现 Agent Core · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css"></head>
 <body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
-<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/04">查看对应动图 ↗</a></nav><div class="check">项目实战 04 · 本文保留当时的版本和旧称 Code Desk。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 4 · 在 Code Desk 里自己实现 Agent Core</h1>
+<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/04">查看对应动图 ↗</a></nav><div class="check">项目实战 04 · 原版信息与旧称按当时记录保留，示例中的引擎名和函数名按当前工作区统一。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 4 · 在 Code Desk 里自己实现 Agent Core</h1>
 <p>沿用<a href="../lab-02/">第二课的检索例子</a>。你想知道「订单在哪一行变成已支付？」模型提出搜索 <code>setStatus</code>，本机找到了 <code>OrderService.java:87</code>。<strong>谁负责把搜索结果交回模型，再问一次？</strong> 这就是这节课要接手的工作。</p>
 <p>本课对照 Code Desk 0.3.0 和 Pi v1.10.0。订单文件、第 87 行、<code>call_1</code> 和下文的模型回答是示例。末尾还有一个直接使用本次工程源码的练习。只读源码无需安装依赖，也不需要模型额度。</p>
 <h2>先打开三个文件</h2>
@@ -17,7 +17,7 @@
 <tbody>
 <tr>
 <td><code>src/agent.ts:220</code></td>
-<td><code>if (args.engine === 'desk')</code></td>
+<td><code>if (args.engine === 'sayhi')</code></td>
 <td>切换引擎时，有哪些东西保持不变？</td>
 </tr>
 <tr>
@@ -34,7 +34,7 @@
 </table>
 <p>前三课用的 0.2.2 把 Pi 的初始化和请求都写在 <code>src/agent.ts</code> 里。0.3.0 把 <code>new Agent()</code>、监听事件和 <code>agent.prompt()</code> 移到 <code>src/pi-engine.ts</code>，检索工具仍在 <code>src/agent.ts:54</code>。</p>
 <h2>1. 先把模型和引擎分开</h2>
-<p>看 <code>src/contracts.ts:103–113</code> 的 <code>Generate</code>。假设你选了一个兼容工具调用的模型，设置 <code>mode = 'plan'</code>、<code>engine = 'desk'</code>。</p>
+<p>看 <code>src/contracts.ts:103–113</code> 的 <code>Generate</code>。假设你选了一个兼容工具调用的模型，设置 <code>mode = 'plan'</code>、<code>engine = 'sayhi'</code>。</p>
 <table>
 <thead>
 <tr>
@@ -62,8 +62,8 @@
 </tbody>
 </table>
 <p>选择器在 <code>src/renderer.tsx:447</code>。普通发送、生成差异、在线修订分别在第 339、352、361 行带上当前引擎。主进程在 <code>src/main.ts:102</code> 校验选项，在第 142 行准备本轮内容，第 171 行进入 <code>runAgent</code>。</p>
-<pre><code class="language-ts">if (args.engine === 'desk') {
-  await runDeskCore(core);
+<pre><code class="language-ts">if (args.engine === 'sayhi') {
+  await runSayHiCore(core);
 } else {
   const { runPiEngine } = await import('./pi-engine.js');
   await runPiEngine(core, model, () =&gt; !!changes);
@@ -78,7 +78,7 @@
 <li><code>src/agent.ts:202–212</code> 的 <code>stream</code> 计数并调用 Pi AI 的 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/api/openai-completions.ts#L652">streamSimple</a>。它把 <code>model</code> 和 <code>send</code> 保存在函数的外部作用域。自研循环只传上下文和取消信号。</li>
 <li><code>src/pi-engine.ts:10</code> 把同一个 <code>stream</code> 接到 Pi 的 <code>streamFn</code>。Pi 在 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L412">agent-loop.ts:412</a> 调它。自研引擎在 <code>src/agent-core.ts:41</code> 直接调它。</li>
 </ul>
-<p>看一次 <code>stream(...)</code>，就是一次模型请求。看一次 <code>runDeskCore(...)</code>，可能包括多次 <code>stream(...)</code>。请求预算放在共享入口，所以两个引擎每次生成都最多请求模型 10 次。调用两个本地工具不会直接用掉两次模型请求。</p>
+<p>看一次 <code>stream(...)</code>，就是一次模型请求。看一次 <code>runSayHiCore(...)</code>，可能包括多次 <code>stream(...)</code>。请求预算放在共享入口，所以两个引擎每次生成都最多请求模型 10 次。调用两个本地工具不会直接用掉两次模型请求。</p>
 <h2>3. 让模型看到工具声明，让本地保留执行方法</h2>
 <p>到 <code>src/agent-core.ts:32–36</code>。这段代码只在进入循环前执行一次。</p>
 <pre><code class="language-ts">const context = normalizeContext({

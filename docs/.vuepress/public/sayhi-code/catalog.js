@@ -1,4 +1,23 @@
 const catalog = {
+  "callPoints": {
+    "input": "前端输入",
+    "bridge": "预加载桥",
+    "main": "主进程",
+    "create": "创建 Agent",
+    "prompt": "Agent.prompt",
+    "args": "runAgentLoop",
+    "while": "内层 while"
+  },
+  "firstParts": [
+    "看全程",
+    "从界面到循环",
+    "最小循环",
+    "请求模型",
+    "分派调用",
+    "执行搜索",
+    "回填再问",
+    "停止与回复"
+  ],
   "units": [
     {
       "id": 1,

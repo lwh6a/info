@@ -17,12 +17,13 @@ const page = byId('page');
 const home = byId('home');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const frames = [
-  ['发送问题','客户端把本次需求和授权范围交给 Agent。','input','M111 108h78'],
-  ['第一次请求','模型收到问题、代码节选和可调用的工具。','model','M292 97 376 55h38'],
-  ['请求搜索','模型返回要执行的工具名和参数 setStatus。','core','M414 55h-38L292 97'],
-  ['本机执行','search_source 只在授权范围内查找。','tool','M292 116 376 158h38'],
-  ['带着证据再问','第 87 行回填到消息里，模型据此组织答案。','model','M414 158h-38L292 116M292 97 376 55h38'],
-  ['回复会话','找到 setStatus(PAID)，是否落库还需核实。','input','M414 55h-38L292 97M189 108h-78']
+  ['发送问题','SayHi Code 前端通过预加载桥把问题交给主进程。','input','M111 108h78',2],
+  ['启动 Pi 循环','创建 Agent 后调用 prompt。runLoop 进入内层 while，准备首次请求。','core','M220 97a24 15 0 1 1 48 0a24 15 0 1 1-48 0',2],
+  ['请求模型','第一次走到 L251，模型看到问题、文件节选和工具声明。','model','M292 97 376 55h38',4],
+  ['分派调用','Pi 从模型回复中读到 search_source 和关键词 setStatus。','core','M414 55h-38L292 97',5],
+  ['执行搜索','SayHi Code 在授权范围内找到文件第 87 行。','tool','M292 116 376 158h38',6],
+  ['回填再问','Pi 把结果写入消息，回到同一行 L251 再问模型。','model','M414 158h-38L292 116M292 97 376 55h38',7],
+  ['停止与回复','这次没有新动作。界面显示赋值位置，是否落库还需核实。','input','M414 55h-38L292 97M189 108h-78',8]
 ];
 let frame = 0;
 let timer;
@@ -37,7 +38,8 @@ const controls = frames.map(([label], index) => {
 });
 function showFrame(index) {
   frame = index % frames.length;
-  const [title, detail, node, path] = frames[frame];
+  const [title, detail, node, path, part] = frames[frame];
+  byId('step-link').href = 'atlas/#learn/01/' + part;
   byId('stage').textContent = title;
   byId('detail').textContent = detail;
   byId('count').textContent = number(frame + 1) + ' / ' + number(frames.length);
@@ -60,6 +62,8 @@ function pauseLoop() {
   autoPlay = false;
   updateLoop();
 }
+byId('step-link').addEventListener('pointerenter',pauseLoop);
+byId('step-link').addEventListener('focus',pauseLoop);
 byId('play').onclick = () => { autoPlay = !autoPlay; updateLoop(); };
 byId('next').onclick = () => { pauseLoop(); showFrame(frame+1); };
 document.addEventListener('visibilitychange',updateLoop);
@@ -68,12 +72,14 @@ motion.addEventListener('change',pauseLoop);
 function resumeLesson() {
   let route;
   try { route = localStorage.getItem('sayhi-code.lesson'); } catch { return; }
-  if (!route || !/^\d\d(?:\/\d+)?$/.test(route)) return;
+  if (!route || !/^(?:\d\d(?:\/\d+)?|01\/2\/(?:input|bridge|main|create|prompt|args|while))$/.test(route)) return;
   const lesson = catalog.units[Number(route.slice(0,2)) - 1];
   if (!lesson) return;
   const resume = byId('resume');
   resume.href = 'atlas/#learn/' + route;
-  resume.textContent = '继续阅读 · ' + route.slice(0,2) + ' ' + lesson.title + ' →';
+  const [,section,point] = route.split('/');
+  const part = lesson.id === 1 && (catalog.callPoints[point] || catalog.firstParts[Number(section) - 1]);
+  resume.textContent = '继续阅读 · ' + route.slice(0,2) + ' ' + lesson.title + (part ? ' / ' + part : '') + ' →';
   resume.hidden = false;
 }
 

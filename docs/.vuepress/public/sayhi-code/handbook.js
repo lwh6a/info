@@ -4,7 +4,7 @@ const setup = [
     id:'start', title:'启动客户端与新建会话',
     intro:'网页可以直接播放教学示例。实际操作需要本机的 SayHi Code 应用或完整工程，课件只提供代码节选。',
     steps:[
-      '已有 macOS 应用时先退出旧窗口，再打开新版。若只有源码，用 IntelliJ IDEA 打开包含 package.json 的 coding-desk 根目录。确认 Node.js 至少为 22.19.0，在可信工程中依次执行下方命令。',
+      '已有 macOS 应用时先退出旧窗口，再打开新版。若只有源码，用 IntelliJ IDEA 打开包含 package.json 的 SayHi Code 工程根目录。确认 Node.js 至少为 22.19.0，在可信工程中依次执行下方命令。',
       '按 ⌘ N 新建会话。不打开项目就能聊天。已经选了项目时，新会话沿用当前项目。点击「普通会话」旁的 ＋ 可另开独立聊天。',
       '在新会话中点「体验差异审阅」。先标记一个示例文件，再点「下一未审」，练习整批核对。这个入口无需模型，也不会修改项目。'
     ],
@@ -53,11 +53,11 @@ const setup = [
     intro:'先固定模型、问题和授权文件，再切换引擎，这样才能看清循环由谁控制。',
     steps:[
       '发送前在模型选择器旁选择「Pi 引擎」。主进程按本轮参数创建 Agent，注册事件，再由 prompt 进入 Pi 的循环。',
-      '换一轮，选「自研引擎」。runDeskCore 自己判断是否继续调用模型、执行哪个工具，以及如何回填结果。任务规划使用这条路径。',
+      '换一轮，选「自研引擎」。runSayHiCore 自己判断是否继续调用模型、执行哪个工具，以及如何回填结果。任务规划使用这条路径。',
       '展开「执行记录」，对照模型请求、工具动作和停止原因。两条路径共用 Pi AI 通信层、授权范围与本机工具。生成过程中不能切换。'
     ],
-    check:'在引擎对照页同时找到 runPiEngine 与 runDeskCore，再指出二者共用的模型请求入口。重启后默认回到 Pi。',
-    links:[['两条路径并排看','atlas/#engines/both/2'],['只看自研','atlas/#engines/desk/2'],['只看 Pi','atlas/#engines/pi/2']]
+    check:'在引擎对照页同时找到 runPiEngine 与 runSayHiCore，再指出二者共用的模型请求入口。重启后默认回到 Pi。',
+    links:[['两条路径并排看','atlas/#engines/both/2'],['只看自研','atlas/#engines/sayhi/2'],['只看 Pi','atlas/#engines/pi/2']]
   },
   {
     id:'assets', title:'沉淀 Tool、Rules 和 Skill',
@@ -147,14 +147,14 @@ const setup = [
   },
   {
     id:'runtime', title:'单机队列与断点恢复',
-    intro:'桌面负责配置和查看，独立进程负责领取。首次不会自动启动。下面的状态命令在发布目录按需使用。',
+    intro:'桌面负责配置和查看，独立进程负责领取。首次不会自动启动。下面的命令在已编译的源码根目录按需使用。',
     steps:[
       '打开含 TASKS.md 的演示项目，进入「后台任务 → 本机清点」。时间留空、间隔填 0，核对后入队。此时已落盘，进程可能尚未启动。',
       '按需点「启动后台」，核对 PID、心跳和最近结果。单次清点无需模型。周期清点和需要模型的方案任务分别配置。',
       '执行中断时先看阶段。明确没有外发的步骤可以按重试规则重新排队，可能已经发送的请求要先查回执，以免重复计费。',
       '练习结束时取消不再需要的定时项，再停止后台。退出窗口不会替你停止独立进程，机器重启后需重新启动。'
     ],
-    command:'node code-desk-runtime.mjs status\nnode code-desk-runtime.mjs show <任务ID>',
+    command:'npm run runtime -- status\nnpm run runtime -- show <任务ID>',
     check:'能分别说明任务是否在磁盘、进程是否存活、请求是否已发出。网页动图不会开启后台。',
     links:[['模拟发送中断','atlas/#run/12/8/recovery-2'],['单机讲义','notes/lab-12/'],['集群配置','#setup/cluster']]
   },
@@ -162,13 +162,13 @@ const setup = [
     id:'cluster', title:'Pro 与 Air 共享任务队列',
     intro:'这是一种双机部署示例。Air 存一份 SQLite 队列，Pro 通过已配置的 SSH 别名请求队列机执行操作。网页不显示设备的实时状态。',
     steps:[
-      '两台机器准备相同版本。确保 Pro 可通过自己核验过的 SSH 别名 air 访问 Air。先在 Air 发布目录运行初始化命令，只有队列机打开 queue.sqlite。',
+      '两台机器准备相同版本。确保 Pro 可通过自己核验过的 SSH 别名 air 访问 Air。先在 Air 已编译的源码根目录运行初始化命令，只有队列机打开 queue.sqlite。',
       '桌面进入「后台任务 → 双机集群」。Air 选 local，Pro 选 air，确认队列 ID 相同。先用只读清点任务观察领取，不复制数据库、密钥或日志。',
       '同一个需求只建一张工单。模型任务需两台分别选择连接、设置不同节点名，并对同一单授权。共享标题、需求与结果在队列机明文保存，请使用脱敏资料。',
       '查看租约。有效期 15 秒，执行时约每 4 秒续租。租约过期后其他有权节点可领取能安全恢复的步骤，旧回执会被拒绝。外部请求状态未知时先核对。',
       'Air 整机离线时 Pro 暂停派发。需要任意一台离线仍可运行时，把队列放到独立常在线机器。旧任务不会自动迁移。'
     ],
-    command:'# Air 的发布目录，只初始化队列机\nnode code-desk-cluster.mjs init\nnode code-desk-cluster.mjs status --queue local\n\n# Pro 的发布目录，air 是已配置的示例别名\nnode code-desk-cluster.mjs status --queue air',
+    command:'# Air 的源码根目录，只初始化队列机\nnpm run cluster -- init\nnpm run cluster -- status --queue local\n\n# Pro 的源码根目录，air 是已配置的示例别名\nnpm run cluster -- status --queue air',
     check:'两边看见同一份队列。节点掉线、队列机离线、外发结果未知三种情况分别处理。此处为实现说明，不代表已完成双机实测。',
     links:[['接管时间线','cluster/#take/map/5'],['分布式讲义','notes/lab-13/'],['集群工单','#tickets/sc-14']]
   },

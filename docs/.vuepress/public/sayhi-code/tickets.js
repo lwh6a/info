@@ -31,7 +31,7 @@ const codeTickets = [
   {
     id:'sc-05', title:'分离两条 Agent Loop',
     intro:'把循环控制从框架中拆出来，保留同一模型通信层以便比较。',
-    choices:['Pi 引擎走 runPiEngine、Agent.prompt 和 runAgentLoop。自研路径从 runDeskCore 进入自己的循环。','工具实现、文件范围和 Pi AI 通信层共用，失败时不自动切换另一条路径重发。'],
+    choices:['Pi 引擎走 runPiEngine、Agent.prompt 和 runAgentLoop。自研路径从 runSayHiCore 进入自己的循环。','工具实现、文件范围和 Pi AI 通信层共用，失败时不自动切换另一条路径重发。'],
     check:'同一检索案例能分别找到控制循环、执行工具和追加结果的位置。',
     links:[['引擎对照','atlas/#engines/both/2'],['自研 Core 讲义','notes/lab-04/']]
   },

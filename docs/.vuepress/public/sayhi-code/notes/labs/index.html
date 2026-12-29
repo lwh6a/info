@@ -7,7 +7,7 @@
 </blockquote>
 <p><a href="../../atlas/#grow/01">从一个循环逐层搭建</a>　·　<a href="../../atlas/#labs/base">按需求选课</a>　·　<a href="../../atlas/#next/14">看后续路线</a>　·　<a href="../../credits/">回到源码导读</a></p>
 <h2>两个引擎如何分工</h2>
-<p><a href="../../atlas/#engines/both/2">并排对照</a>　·　<a href="../../atlas/#engines/desk/2">只看自研</a>　·　<a href="../../atlas/#engines/pi/2">只看 Pi</a></p>
+<p><a href="../../atlas/#engines/both/2">并排对照</a>　·　<a href="../../atlas/#engines/sayhi/2">只看自研</a>　·　<a href="../../atlas/#engines/pi/2">只看 Pi</a></p>
 <p>新建普通会话或项目草稿时，输入区默认选中「Pi 引擎」。选择「自研引擎」可使用任务规划。课件切换只改变阅读视角，应用实际采用的引擎见每轮回答下的「执行记录」。</p>
 <table>
 <thead>
@@ -20,7 +20,7 @@
 <tbody>
 <tr>
 <td><a href="../../atlas/#engines/both/2">谁控制下一轮</a></td>
-<td><code>runDeskCore</code> 中的 <code>while</code></td>
+<td><code>runSayHiCore</code> 中的 <code>while</code></td>
 <td><code>runPiEngine</code> 进入 <code>Agent.prompt</code>，再到 <code>runAgentLoop</code></td>
 </tr>
 <tr>
@@ -206,7 +206,7 @@
 </tr>
 <tr>
 <td><a href="../../atlas/#run/04">04 更换循环实现</a></td>
-<td>把执行引擎切到 Desk 后，哪几行接手了 Pi 的工作？</td>
+<td>把执行引擎切到自研引擎后，哪几行接手了 Pi 的工作？</td>
 <td>重点对照两个实现，沿用前面的工具协议。</td>
 </tr>
 <tr>
@@ -219,20 +219,20 @@
 <p>同一个例子只跟一个调用。用户问“订单在哪一行变成已支付”。模型第一次返回工具调用，名字是 <code>search_source</code>，本次调用编号是 <code>call_1</code>，参数是 <code>keyword = setStatus</code>。本地在授权快照里查到示例行 <code>OrderService.java:87</code>。Core 把这行证据和原编号写回消息列表。模型第二次看到证据，才给出回答。<strong>一个用户请求、两次模型请求、一次工具执行。</strong> 如果第一次就能直接作答，工具次数为零。</p>
 <h3>同一条搜索，哪里不同</h3>
 <p><a href="../../atlas/#run/story">按同一个调用编号对照两种引擎</a>　·　<a href="../../atlas/#run/story/6">直接定位到按名分发</a>　·　<a href="../../atlas/#run/story/10">直接定位到结果回填</a></p>
-<p>先播放原理动图，再切到“源码地图”。停在第 7 步，对比 <a href="../../atlas/#run/story/7/code">Pi 的 execute</a> 和 <a href="../../atlas/#run/story/7/desk">自研引擎的 execute</a>。切换引擎只改变讲解视角，不会启动程序。下面的行号均来自这次课件所用版本。</p>
+<p>先播放原理动图，再切到“源码地图”。停在第 7 步，对比 <a href="../../atlas/#run/story/7/code">Pi 的 execute</a> 和 <a href="../../atlas/#run/story/7/sayhi">自研引擎的 execute</a>。切换引擎只改变讲解视角，不会启动程序。下面的行号均来自这次课件所用版本。</p>
 <table>
 <thead>
 <tr>
 <th>同一个动作</th>
 <th>Pi 路径</th>
-<th>Desk 路径</th>
+<th>自研路径</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>怎么启动</td>
 <td><code>src/pi-engine.ts:29</code> 调用 <code>agent.prompt</code></td>
-<td><code>src/agent.ts:400</code> 调用 <code>runDeskCore</code></td>
+<td><code>src/agent.ts:400</code> 调用 <code>runSayHiCore</code></td>
 </tr>
 <tr>
 <td>怎么请求模型</td>
@@ -449,7 +449,7 @@
 <p><strong>试着在不同地方按下暂停。</strong> <a href="../../atlas/#run/12/8">第 12 课第 8 步</a> 看预留状态，下一步看真正外发。点“中断恢复”切换五种情形。<a href="../../atlas/#run/13/9">第 13 课第 9 步</a> 看旧节点的回执为何会被拒绝。两个例子都不需要启动真实进程。</p>
 <h3>读图顺序</h3>
 <ol>
-<li><strong>模型循环</strong>　<a href="../../atlas/#run/04">runDeskCore</a> 发起本轮请求，等完整消息，检查工具调用，执行并回填结果，最后继续请求或结束。需要历史、记忆、任务清单或审查时，把模块接到相应位置。</li>
+<li><strong>模型循环</strong>　<a href="../../atlas/#run/04">runSayHiCore</a> 发起本轮请求，等完整消息，检查工具调用，执行并回填结果，最后继续请求或结束。需要历史、记忆、任务清单或审查时，把模块接到相应位置。</li>
 <li><strong>工作进程循环</strong>　<a href="../../atlas/#run/12">runRuntime</a> 在模型循环外面。它查到期任务、领取、执行一个可提交步骤、写回状态，再找下一项。只读清点不需要模型，方案与复核才调用 Core。</li>
 <li><strong>跨机领取与续租</strong>　<a href="../../atlas/#run/13">runClusterWorker</a> 在每台电脑上运行。共享队列记录任务状态，Worker 拉取和续租。比较 <a href="../../cluster/#take/map/5">J42 过期后重领</a> 与 <a href="../../cluster/#lost/flow/4">J44 请求结果不明</a>。前者允许合格节点接手，后者先等人确认。</li>
 </ol>
@@ -458,7 +458,7 @@
 <p>看第 13 课的 J42。Pro 第 4 秒续租成功，第 20 秒 Air 重领，第 21 秒旧代尝试提交。如果只看最终的 done，你能区分“Pro 从未领取”和“Pro 执行过，后来被接管”吗？</p>
 <p>设计目标是保留工单、步骤、执行代次、事件顺序及核对结果。现有队列历史能记录领取和完成等状态，成功续租和被拒绝的旧回执并不都会写入 history。第 14 课计划补齐这些观察点，区分原始事实和推演，同时避免把正文、原始参数和凭据直接带进追踪记录。</p>
 <h2>版本与阅读范围</h2>
-<p>新图统一对照 SayHi Code 0.12.2 与 Pi 1.10.0（23b38e6）。原课 01–03 使用 Code Desk 0.2.2，第 04 课使用 0.3.0，此后逐课演进，原始行号按当时的版本保留。新图中的文件片段取自对应版本，订单文件名、调用编号和时间线都是教学示例。虚线或标为“拟议”的内容用于说明可选能力和设计方向。</p>
+<p>新图统一对照 SayHi Code 工作区源码 与 Pi 1.10.0（23b38e6）。原课 01–03 使用 Code Desk 0.2.2，第 04 课使用 0.3.0，此后逐课演进，原始行号按当时的版本保留。新图中的文件片段取自对应版本，订单文件名、调用编号和时间线都是教学示例。虚线或标为“拟议”的内容用于说明可选能力和设计方向。</p>
 <p>两台 Mac 都可从 <code>/sayhi-code/atlas/</code> 打开。无需启动桌面、后台节点或真实模型。流程图、代码和中文解说内嵌在同一份资料中。</p>
 <h2>用一个页面读完一课</h2>
 <p>在浏览器里收藏<a href="../../atlas/#labs/base">课程大纲</a>。同一份文件更新后，按 ⌘R 就能重新读取本机课件。另一台电脑要等文件同步完成。想记住某一步，可以单独收藏该步地址。</p>

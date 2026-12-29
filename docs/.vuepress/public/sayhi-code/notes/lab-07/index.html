@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>实战 7 · Agent 怎么知道下一步做什么，什么时候才算完成？ · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css"></head>
 <body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
-<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/07">查看对应动图 ↗</a></nav><div class="check">项目实战 07 · 本文保留当时的版本和旧称 Code Desk。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 7 · Agent 怎么知道下一步做什么，什么时候才算完成？</h1>
+<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/07">查看对应动图 ↗</a></nav><div class="check">项目实战 07 · 原版信息与旧称按当时记录保留，示例中的引擎名和函数名按当前工作区统一。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 7 · Agent 怎么知道下一步做什么，什么时候才算完成？</h1>
 <p>接着<a href="../lab-06/">第六课的记忆工程</a>。这次我们看一个容易混淆的现象。Agent 已经看完代码，输出了两项计划，模型请求也结束了。此时右侧可以同时显示 <strong>已定位 2/2、已验收 0/2</strong>。两个数字都对。读完这一课，你应该能从源码解释它们为什么会不同。</p>
 <p>用的是 <strong>Pi v1.10.0 和 Code Desk 0.6.0</strong>。以下工具参数、返回值和行号组成一条可以手工推演的教学路径。模型可能直接找对位置，也可能提出另一种拆法。这里没有记录真实模型请求。</p>
 <h2>0. 在 IDEA 里准备三个窗口</h2>

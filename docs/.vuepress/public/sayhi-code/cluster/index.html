@@ -374,15 +374,15 @@ const views = [
   key:'all', name:'全局 · SayHi Code 模块连接', short:'总体架构', color:'aqua', sub:'桌面、单机后台与共享队列', target:0,
   mini:[['user','入口'],['hub','Runtime'],['pi','Core']], verdict:'前台与后台复用同一套模型通信',
   steps:[
-   step('桌面入口',0,'desk','IPC','Electron','会话或后台面板','preload → main','受控的操作接口','先看桌面如何分流。会话、值守、本机任务与双机集群有各自入口，终端也能单独访问共享队列。','main.ts:573'),
-   step('事件值守',0,'desk watch','第 11 课','watch','项目变化与待办','ProjectWatch','可讨论的议题','值守在本机订阅项目事件。符合设置的事件可以召集群组，集群不会自动接收群聊。','project-watch.ts:66'),
-   step('会话群组',0,'watch talk|desk talk','第 9–10 课','room','当前提问或议题','runAgent / speak','角色与任务范围','前台提问和群讨论各自准备角色、材料与工具。成员记忆归当前工作区管理。','discussion.ts:95'),
+   step('桌面入口',0,'sayhi','IPC','Electron','会话或后台面板','preload → main','受控的操作接口','先看桌面如何分流。会话、值守、本机任务与双机集群有各自入口，终端也能单独访问共享队列。','main.ts:573'),
+   step('事件值守',0,'sayhi watch','第 11 课','watch','项目变化与待办','ProjectWatch','可讨论的议题','值守在本机订阅项目事件。符合设置的事件可以召集群组，集群不会自动接收群聊。','project-watch.ts:66'),
+   step('会话群组',0,'watch talk|sayhi talk','第 9–10 课','room','当前提问或议题','runAgent / speak','角色与任务范围','前台提问和群讨论各自准备角色、材料与工具。成员记忆归当前工作区管理。','discussion.ts:95'),
    step('上下文',0,'talk context','第 5–6 课','budget','历史、材料与记忆候选','planContext','本次请求的上下文','普通会话会选择记忆并控制预算。群讨论有自己的材料范围。后台模型步骤不带个人历史。','agent.ts:201'),
-   step('执行引擎',2,'context core','第 4 课','Core','提示词、工具和预算','runDeskCore','一轮模型调用或工具请求','前台支持切换执行引擎。图中沿自研 Core 阅读，后台的模型阶段也走这里。','agent.ts:398'),
+   step('执行引擎',2,'context core','第 4 课','Core','提示词、工具和预算','runSayHiCore','一轮模型调用或工具请求','前台支持切换执行引擎。图中沿自研 Core 阅读，后台的模型阶段也走这里。','agent.ts:398'),
    step('工具分工',2,'core tools','工具与角色','tools','模型返回的工具名称与参数','executeTool','检索、规划或角色报告','前台只运行已授权的工具。结果按调用 ID 回到 Core，团队工具可启动受限角色。','agent-core.ts:104'),
    step('审查审批',0,'tools review','第 8 课','review','候选差异与验收条件','reviewCandidate','修订意见或待审批差异','模型反馈可触发修订。真实写入和编译走前台审批，集群任务没有这些权限。','agent-core.ts:108'),
-   step('本机后台',1,'desk local','第 12 课','local','本机定时任务','runRuntime','本机进程领取步骤','本机队列按进程持有租约。它与第十三课的共享队列相互独立，均可调用模型步骤。','runtime.ts:45'),
-   step('集群入口',1,'desk link','实战 13','CLI / IPC','桌面动作或终端参数','ClusterLink.call','同一套队列指令','桌面经 cluster-desktop，终端经 cluster-cli。两种入口都经过 ClusterLink，区分 SSH 和本机调用。','cluster-link.ts:96'),
+   step('本机后台',1,'sayhi local','第 12 课','local','本机定时任务','runRuntime','本机进程领取步骤','本机队列按进程持有租约。它与第十三课的共享队列相互独立，均可调用模型步骤。','runtime.ts:45'),
+   step('集群入口',1,'sayhi link','实战 13','CLI / IPC','桌面动作或终端参数','ClusterLink.call','同一套队列指令','桌面经 cluster-desktop，终端经 cluster-cli。两种入口都经过 ClusterLink，区分 SSH 和本机调用。','cluster-link.ts:96'),
    step('共享队列',1,'link queue','Air','SQLite','任务 ID、类型与输入','ClusterQueue.execute','唯一的任务状态','只有队列主机直接打开 SQLite。先用短事务回收过期步骤，再处理这一次指令。','cluster-queue.ts:98',{pi:'reserve'}),
    step('双机领取',1,'queue workers','Pro + Air','claim','队列身份与节点会话','runClusterWorker','各自持有独立租约','两台机器都主动拉取。队列不会远程启动进程。每个 Worker 同时只运行一个步骤。','cluster-worker.ts:79',{pi:'process'}),
    step('待办检查',1,'workers audit','audit','无模型','已脱敏的未完成标题','audit','缺失字段列表','这条路在本机进行纯计算。只查负责人和验收条件的格式，任务不进入 Agent Loop。','cluster-worker.ts:17'),
@@ -489,7 +489,7 @@ const views = [
 /** @type {AtlasNode[]} */
 const globe = [
  ['link',0,0,'hub','aqua','集群入口','面板或 CLI','集群入口','面板 / CLI'],
- ['desk',1,0,'user','blue','桌面与 IPC','React · Electron','桌面 IPC','Electron'],
+ ['sayhi',1,0,'user','blue','桌面与 IPC','React · Electron','桌面 IPC','Electron'],
  ['watch',2,0,'time','rose','项目值守','事件与订阅','项目值守','事件订阅'],
  ['queue',0,1,'db','amber','Air 共享队列','ClusterQueue','共享队列','Air 本机'],
  ['local',1,1,'db','amber','本机任务','RuntimeQueue','本机任务','独立队列'],
@@ -505,8 +505,8 @@ const globe = [
  ['review',2,4,'review','mint','前台验收','审查 · 审批 · 编译','前台验收','审批与编译']
 ];
 const globalEdges = [
- ['desk','link','aqua'],['desk','watch','rose'],['watch','talk','rose'],['desk','talk','lilac'],
- ['desk','local','amber'],['link','queue','amber',true],['talk','context','lilac'],
+ ['sayhi','link','aqua'],['sayhi','watch','rose'],['watch','talk','rose'],['sayhi','talk','lilac'],
+ ['sayhi','local','amber'],['link','queue','amber',true],['talk','context','lilac'],
  ['queue','workers','blue',true],['local','plan','amber'],['workers','plan','blue'],
  ['workers','audit','mint'],['plan','core','aqua'],['context','core','lilac'],
  ['core','tools','lilac',true],['tools','review','mint'],['core','pi','aqua',true],['pi','endpoint','blue',true]
@@ -719,9 +719,9 @@ const sourceLines = {
     "    content.push(...plan.memories);"
   ],
   "agent.ts:398": [
-    "    if (args.engine === 'desk') {",
+    "    if (args.engine === 'sayhi') {",
     "      if (!contextActivity) throw new ContextLimitError('缺少本轮上下文预算。');",
-    "      await runDeskCore(core, contextActivity);",
+    "      await runSayHiCore(core, contextActivity);",
     "    } else {",
     "      const { runPiEngine } = await import('./pi-engine.js');",
     "      await runPiEngine(core, model, () => !!changes);",
@@ -953,7 +953,7 @@ const sourceLines = {
     "  }"
   ],
   "runtime-agent.ts:102": [
-    "    await runDeskCore({",
+    "    await runSayHiCore({",
     "      systemPrompt: instruction, prompt, tools: [], signal, stream, report: () => {},",
     "      reserveRequest: async () => reserve(),",
     "      onMessage(message) {",
@@ -1087,7 +1087,7 @@ const sourceLines = {
     "  try {",
     "    // 远端只运行队列机用户明确安装过的副本，源码同步不会自动替换服务。",
     "    const target = join(clusterDir, 'queue.mjs');",
-    "    const source = import.meta.filename.endsWith('.mjs') ? import.meta.filename : join(import.meta.dirname, 'code-desk-cluster.mjs');",
+    "    const source = import.meta.filename.endsWith('.mjs') ? import.meta.filename : join(import.meta.dirname, 'sayhi-code-cluster.mjs');",
     "    const bytes = readFileSync(source);",
     "    if (!existsSync(target)) writeFileSync(target, bytes, { mode: 0o600, flag: 'wx' });",
     "    else if (!readFileSync(target).equals(bytes)) throw new Error('现有 queue.mjs 与本版不同。请先停用旧节点并备份脚本，再手动更换。');",

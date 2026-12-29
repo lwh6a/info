@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>实战 12 · 退出 Code Desk，谁来接着做事？ · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css"></head>
 <body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
-<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/12">查看对应动图 ↗</a></nav><div class="check">项目实战 12 · 本文保留当时的版本和旧称 Code Desk。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 12 · 退出 Code Desk，谁来接着做事？</h1>
+<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/12">查看对应动图 ↗</a></nav><div class="check">项目实战 12 · 原版信息与旧称按当时记录保留，示例中的引擎名和函数名按当前工作区统一。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 12 · 退出 Code Desk，谁来接着做事？</h1>
 <p>上节课的 <a href="../lab-11/">ProjectWatch</a> 会发现新需求。现在换个情景。你让 Agent 在两分钟后清点订单待办，随后退出桌面。过了一分钟，后台也恰好中断。十分钟后你重新启动后台。原任务应该执行零次、一次还是五次？</p>
 <p>先记住本课最重要的区分。<strong>进程可以退出，任务的身份、下次时间和已完成步骤必须留在磁盘上。程序重新启动时，根据已经提交的事实决定下一步。</strong> 如果这是一次性清点，且上次尚未开始，应执行一次。如果是每两分钟一次的状态清点，Code Desk 也只补一次，拿到当前状态。如果上次是一笔可能已经计费的模型请求，本课会先停下来等你核对。</p>
 <p>这份讲义对应本机 Pi 1.10.0（提交 <code>23b38e6</code>）和 Code Desk 0.11.0。我们借鉴 <code>packages/durable</code> 的实现，保留原来的自研 Core 和 Pi 模型通信层，未另外安装 <code>pi-durable</code>。以下时间线用于按源码推演。本课交付做了编译、打包和静态核对，未运行测试、启动后台或使用模型额度。</p>
@@ -52,11 +52,11 @@
 <p>第十二课给用户一个新入口 <strong>后台任务</strong>。你可以只提交任务、只启动进程、只查看状态，或停止进程。旧值守的事件、对话、写入审批和权限不会被迁移到这个队列里。</p>
 <pre><code class="language-text">桌面面板 ──┐                   ┌─ 本机清点 → readTodos
           ├─ 本机 SQLite ─ 独立进程 ┤
-终端命令 ──┘                   └─ 模型阶段 → runDeskCore → Pi AI
+终端命令 ──┘                   └─ 模型阶段 → runSayHiCore → Pi AI
                 ↑                         │
                 └── 时间、进度、结果、下次重试 ─┘
 </code></pre>
-<p>把它映射到熟悉的 Java 服务。桌面和 CLI 类似两个提交入口，SQLite 相当于本机任务表，<code>runRuntime</code> 相当于执行器，<code>runDeskCore</code> 负责单个需要模型的步骤。一个清点步骤可以完全由确定的程序完成。</p>
+<p>把它映射到熟悉的 Java 服务。桌面和 CLI 类似两个提交入口，SQLite 相当于本机任务表，<code>runRuntime</code> 相当于执行器，<code>runSayHiCore</code> 负责单个需要模型的步骤。一个清点步骤可以完全由确定的程序完成。</p>
 <h2>2. 读 Pi，分清会话恢复和任务恢复</h2>
 <h3>2.1 重新打开会话能找回什么</h3>
 <p>先读 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/session-manager.ts#L1805">SessionManager.open</a>，再看 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/session-manager.ts#L1536">buildSessionContext</a>。这里从持久化的会话记录构造有效消息、模型和思考设置。上一次对话谈过什么，可以这样找回来。</p>
@@ -104,7 +104,7 @@ child.unref();
 </tr>
 <tr>
 <td>桌面 <strong>启动后台</strong> 或发布目录 <code>start</code></td>
-<td><code>src/main.ts:593</code>，带 <code>--code-desk-runtime</code> 的独立 Electron 主进程</td>
+<td><code>src/main.ts:593</code>，带 <code>--sayhi-code-runtime</code> 的独立 Electron 主进程</td>
 <td>本机清点、已授权的方案和复核</td>
 </tr>
 </tbody>
@@ -248,7 +248,7 @@ LIMIT 1
 <p><strong>数据边界。</strong> 保护许可不会自动保护任务正文。SQLite 在本机用户权限下保存项目路径、未完成标题、需求、方案、结果与最近 12 条状态记录，没有给这些正文做额外加密。不要把它加入源码同步。<code>status</code> 仅列任务摘要，<code>show</code> 会在终端输出记录，展示时注意脱敏。</p>
 <h3>6.2 调度器怎样调用 Core</h3>
 <p>看 <code>src/runtime.ts:25</code> 的 <code>runStep</code>。纯本机任务走 <code>readTodos</code>。模型任务交给 <code>runModelStep</code>，同时传入两种能力，分别用于占用一次请求和判断当前是否仍然有效。</p>
-<p>在 <code>src/runtime-agent.ts:91</code> 看到我们自己的 <code>runDeskCore</code>。核心选项如下，省略了记录输出的回调和其他参数。</p>
+<p>在 <code>src/runtime-agent.ts:91</code> 看到我们自己的 <code>runSayHiCore</code>。核心选项如下，省略了记录输出的回调和其他参数。</p>
 <pre><code class="language-ts">tools: [],
 reserveRequest: async () =&gt; reserve(),
 </code></pre>

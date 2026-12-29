@@ -9,11 +9,11 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>SayHi Code · 研发 Agent 实战指南</title>
   <link rel="icon" href="mark.svg">
-  <link rel="stylesheet" href="guide.css">
-  <script defer src="catalog.js"></script>
-  <script defer src="handbook.js"></script>
-  <script defer src="tickets.js"></script>
-  <script defer src="guide.js"></script>
+  <link rel="stylesheet" href="guide.css?v=10fe5609ba">
+  <script defer src="catalog.js?v=6538d9a1d8"></script>
+  <script defer src="handbook.js?v=6f5c69cc9c"></script>
+  <script defer src="tickets.js?v=5c18d3386f"></script>
+  <script defer src="guide.js?v=e9537198c2"></script>
 </head>
 <body>
 <a class="skip" href="#content">跳到正文</a>
@@ -36,13 +36,13 @@
         <h1>SayHi Code<span>.</span></h1>
         <p>输入一句「订单在哪行变成已支付？」<br>看 Agent 如何调用工具检索源码，把证据带回会话。</p>
         <div class="actions">
-          <a class="primary" href="atlas/#learn/01">从第一课开始 <span>→</span></a>
+          <a class="primary" href="atlas/#learn/01/1">从第一课开始 <span>→</span></a>
           <a class="secondary" href="atlas/#grow/all">查看完整架构 <span>↗</span></a>
         </div>
         <a class="resume" id="resume" hidden href="atlas/">继续阅读</a>
       </div>
-      <figure id="loop" aria-label="一次搜索的六步交互演示">
-        <div class="figure-head"><span><i></i> Agent Loop</span><b id="count">01 / 06</b></div>
+      <figure id="loop" aria-label="一次搜索的七步交互演示">
+        <div class="figure-head"><span><i></i> Agent Loop</span><b id="count">01 / 07</b></div>
         <svg viewBox="0 0 530 220" class="board" role="img" aria-label="桌面端发起问题，Agent 向模型发送请求，在本地搜索后带回结果，模型再生成回答。">
           <defs>
             <pattern id="mesh" width="48" height="24" patternUnits="userSpaceOnUse"><path d="M0 12 24 0l24 12-24 12Z" stroke="#396166" fill="none" stroke-width=".6"/></pattern>
@@ -91,7 +91,7 @@
         </svg>
         <div class="scrub" id="scrub" aria-label="选择演示步骤"></div>
         <figcaption>
-          <div><b id="stage">发送问题</b><span id="detail">客户端把本次需求和授权范围交给 Agent。</span></div>
+          <div><a id="step-link" href="atlas/#learn/01/2"><b id="stage">发送问题</b>　读源码 ↗</a><span id="detail">SayHi Code 前端通过预加载桥把问题交给主进程。</span></div>
           <div class="buttons"><button type="button" id="play" aria-label="播放动画">▶</button><button type="button" id="next" aria-label="下一步">→</button></div>
         </figcaption>
       </figure>

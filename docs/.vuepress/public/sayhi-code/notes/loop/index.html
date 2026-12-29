@@ -3,7 +3,8 @@
 <body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
 <main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#learn/01/1">查看对应动图 ↗</a></nav><h1>第 01 课　Agent 最小闭环 · 从发送到回复</h1>
 <p><a href="../../atlas/#guide/base">回到课程地图</a>　·　<a href="../../atlas/#learn/01/1">播放全程</a>　·　<a href="../../atlas/#learn/01/3">单步读最小循环</a></p>
-<p>SayHi Code 0.12.2 · Pi 1.10.0 · 项目会话 · 制定计划</p>
+<p>SayHi Code 工作区源码 · Pi 1.10.0 · 制定计划</p>
+<p>本课按当前工作区命名。已发布的 0.12.2 安装包没有随课件重新打包。</p>
 <p><a href="../../atlas/#learn/01/1">一　看全程</a>　·　<a href="../../atlas/#learn/01/2">二　从界面到循环</a>　·　<a href="../../atlas/#learn/01/3">三　最小循环</a>　·　<a href="../../atlas/#learn/01/4">四　请求模型</a>　·　<a href="../../atlas/#learn/01/5">五　分派调用</a>　·　<a href="../../atlas/#learn/01/6">六　执行搜索</a>　·　<a href="../../atlas/#learn/01/7">七　回填再问</a>　·　<a href="../../atlas/#learn/01/8">八　停止与回复</a></p>
 <h2>一、点一次发送，为什么会问模型两次？</h2>
 <blockquote>
@@ -12,25 +13,65 @@
 <p>我们选中教学文件 OrderService.java，首轮只发开头的节选，没有附带历史。第 87 行藏在节选之外。它怎样进入最终回答？</p>
 <p><a href="../../atlas/#learn/01/1">播放本节流程图 →</a></p>
 <p><strong>最后屏幕上显示的内容</strong>　第 87 行为候选赋值位置。还需核对支付成功分支与持久化调用。</p>
+<h3>启动了什么循环？</h3>
+<p>SayHi Code 创建并调用 Agent。真正重复运行的是 Pi 的 <code>runLoop()</code>。<code>agent.prompt()</code> 本例只调用一次。两个 <code>while</code> 都在 <code>packages/agent/src/agent-loop.ts</code> 里。</p>
+<table>
+<thead>
+<tr>
+<th>当时的情况</th>
+<th>对照源码</th>
+<th>为什么会这样走</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>还没问模型</td>
+<td>L188 → L189 → L192</td>
+<td>外层开始，内层的标记初始为 true。即便没有消息排队，也会进入第一轮。</td>
+</tr>
+<tr>
+<td>第一次问模型</td>
+<td><a href="../../atlas/#learn/01/4">L251</a></td>
+<td>模型拿到工具声明，返回结构化搜索请求。</td>
+</tr>
+<tr>
+<td>本地搜索命中第 87 行</td>
+<td><a href="../../atlas/#learn/01/7">L281 → L284 → L192</a></td>
+<td>本批工具允许继续，结果写进工作消息后重新检查内层条件。</td>
+</tr>
+<tr>
+<td>带工具结果再问</td>
+<td>L251</td>
+<td>同一条调用语句再次执行，模型这次能读到第 87 行。</td>
+</tr>
+<tr>
+<td>只返回正文</td>
+<td><a href="../../atlas/#learn/01/8">L271 → L311 → L326 → L329</a></td>
+<td>没有新动作、插话、追问或继续要求，内层停止，外层退出，发出 agent_end。</td>
+</tr>
+</tbody>
+</table>
 <p><strong>先记住一点</strong>　一次发送只启动一次运行。第二轮仍经过同一个请求点，输入中多了两条消息，一条提出搜索，一条带回第 87 行。</p>
 <p>图中按职责分列。Pi 和本地搜索都在 SayHi Code 的 Electron 主进程运行。客户端收发按源码还原，循环与搜索来自离线录制，两次模型回复为预设。</p>
 <h2>二、客户端调用了谁，Agent 从哪里开始运行？</h2>
-<p>先沿请求跟到 Pi 的第一行 while。界面把输入打包成 Generate，主进程把它整理为 prompt，Pi 再把 prompt 包成消息。</p>
-<pre><code class="language-text">界面        send() → desk.generate(args)
+<p>可以把它理解成前端调用本地后端。前端与预加载桥都在渲染进程里，<code>invoke</code> 通过 IPC 把请求交给主进程。Pi 作为库在主进程内运行。到请求模型这一步才使用 HTTP。</p>
+<pre><code class="language-text">SayHi Code 前端     send() → sayhiCode.generate(args)
+预加载桥            window.sayhiCode → ipcRenderer.invoke
 跨进程      ipcRenderer.invoke → ipcMain.handle
 主进程      generate → withRun → runAgent → runPiEngine
 实例        new Agent → subscribe → prompt
-Pi 内部     runPromptMessages → runWithLifecycle → runAgentLoop → runLoop
+Pi 内部     runPromptMessages → runWithLifecycle → runAgentLoop → runLoop → 内层 while
 </code></pre>
 <h3>2.1　输入框里的文字，怎样变成一次请求？</h3>
 <p>在项目会话中选择「Pi 引擎」和「制定计划」。输入时，React 把文字写进草稿的 <code>request</code>。按回车或点击「确认发送」都进入 <code>send()</code>。它先检查连接、所选文件和问题，再取当前会话 ID。没有会话时，先创建会话。</p>
-<pre><code class="language-ts">// SayHi Code · src/renderer.tsx  L425–430
+<pre><code class="language-ts">// 进入 SayHi Code 前端 · React 渲染进程
+// src/renderer.tsx  L425–430
 const sessionId = active?.id ?? await createSession();
 if (!sessionId) return;
 const args: Generate = {
   sessionId, connectionId: endpoint.id, model, engine, mode, request: request.trim(), files, historyIds, context,
 };
-const result = await perform(() =&gt; desk.generate(args));
+const result = await perform(() =&gt; sayhiCode.generate(args));
 </code></pre>
 <pre><code class="language-text">engine = &quot;pi&quot;     mode = &quot;plan&quot;
 files = [OrderService.java 的引用]     historyIds = []
@@ -42,60 +83,89 @@ files = [OrderService.java 的引用]     historyIds = []
 <li><strong>files · historyIds</strong>　文件引用带路径、版本哈希和可选行范围。历史传记录 ID。本例只选了 OrderService.java，没有选历史。</li>
 </ul>
 <p><strong>交给谁</strong>　传入接口的是 Generate 请求对象。此时还没有创建 Agent。</p>
-<p>&lt;details&gt;
-&lt;summary&gt;相关源码位置&lt;/summary&gt;</p>
+<p><strong>相关源码位置</strong></p>
 <p><code>SayHi renderer.tsx L430</code>　·　<code>SayHi renderer.tsx L492</code>　·　<code>SayHi renderer.tsx L544</code>　·　<code>SayHi renderer.tsx L577</code>　·　<code>SayHi contracts.ts L121</code></p>
-<p>&lt;/details&gt;</p>
-<h3>2.2　界面调用的是哪个接口？</h3>
-<p><code>renderer.tsx</code> 里 <code>desk</code> 是 <code>window.desk</code> 的别名。预加载脚本通过 <code>contextBridge</code> 暴露 <code>generate(args)</code>。界面等的是 <code>Promise&lt;DeskState&gt;</code>，Electron 通过名为 <code>generate</code> 的 IPC 通道把参数交给主进程。</p>
-<pre><code class="language-ts">// SayHi Code · src/preload.cts  L18
+<h3>2.2　从 React 到本地后端，哪一行跨进程？</h3>
+<p><a href="../../atlas/#learn/01/2/bridge">单独查看预加载桥与进程边界</a></p>
+<p>窗口加载时，主进程注册 generate 的处理函数，预加载脚本把接口公开为 <code>window.sayhiCode</code>。点击发送时，React 调用 <code>generate(args)</code>。下面按实际调用方向看这次请求。</p>
+<p><strong>窗口加载时，暴露 window.sayhiCode</strong></p>
+<pre><code class="language-ts">// 进入 SayHi Code 预加载桥 · 渲染进程隔离环境
+// src/preload.cts  L49
+contextBridge.exposeInMainWorld('sayhiCode', sayhiCode);
+</code></pre>
+<p><strong>前端保存桥接对象的引用</strong></p>
+<pre><code class="language-ts">// 进入 SayHi Code 前端 · React 渲染进程
+// src/renderer.tsx  L27
+const sayhiCode = window.sayhiCode;
+</code></pre>
+<p><strong>点击发送或按回车，前端调用刚才取得的方法</strong></p>
+<pre><code class="language-ts">// 进入 SayHi Code 前端 · React 渲染进程
+// src/renderer.tsx  L430
+const result = await perform(() =&gt; sayhiCode.generate(args));
+</code></pre>
+<p><strong>发送时，从这里跨进程</strong></p>
+<pre><code class="language-ts">// 进入 SayHi Code 预加载桥 · 渲染进程隔离环境
+// src/preload.cts  L18
 generate: args =&gt; ipcRenderer.invoke('generate', args),
-
-// SayHi Code · src/main.ts  L447–448
-function register&lt;K extends Action&gt;(name: K, handler: Desk[K]) {
+</code></pre>
+<p><strong>主进程预先注册 IPC 处理函数</strong></p>
+<pre><code class="language-ts">// 进入 SayHi Code 主进程 · 本地后端
+// src/main.ts  L447–448
+function register&lt;K extends Action&gt;(name: K, handler: SayHiCodeBridge[K]) {
   ipcMain.handle(name, async (event, ...params) =&gt; {
-
-// SayHi Code · src/main.ts  L517
+</code></pre>
+<p><strong>把 generate 通道绑定到业务函数</strong></p>
+<pre><code class="language-ts">// 进入 SayHi Code 主进程 · 本地后端
+// src/main.ts  L517
 register('generate', generate);
 </code></pre>
-<p><strong>接口边界</strong>　<code>register</code> 在主进程启动时就绑定了 <code>ipcMain.handle</code> 和 <code>generate(input)</code>。现在跨进程传的是请求数据，真正调用模型的 HTTP 请求在进入循环后才出现。</p>
-<p>&lt;details&gt;
-&lt;summary&gt;相关源码位置&lt;/summary&gt;</p>
+<p><strong>消息到达后，调用真正的 generate(input)</strong></p>
+<pre><code class="language-ts">// 进入 SayHi Code 主进程 · 本地后端
+// src/main.ts  L457–458
+try {
+  const value = await Reflect.apply(handler, null, params);
+</code></pre>
+<p><strong>接口边界</strong>　跨进程的是 <code>ipcRenderer.invoke</code>。它通过本机 IPC 把 args 送到 <code>ipcMain.handle</code>，由主进程执行 <code>generate(input)</code>。前端拿到 <code>Promise&lt;AppState&gt;</code>，远端模型请求要到循环内才发出。</p>
+<p><strong>相关源码位置</strong></p>
 <p><code>SayHi preload.cts L18</code>　·　<code>SayHi main.ts L448</code>　·　<code>SayHi main.ts L517</code>　·　<code>SayHi renderer.tsx L27</code>　·　<code>SayHi preload.cts L49</code>　·　<code>SayHi contracts.ts L164</code>　·　<code>SayHi main.ts L448</code>　·　<code>SayHi main.ts L458</code></p>
-<p>&lt;/details&gt;</p>
 <h3>2.3　主进程为什么还要准备一次数据？</h3>
 <p><code>generate()</code> 根据 <code>sessionId</code> 找到项目会话，再按 <code>connectionId</code> 和模型名取得连接。<code>loadScope</code> 核对版本，读取本地快照。<code>preparePrompt</code> 用问题、所选历史和文件开头拼出一段字符串。</p>
-<pre><code class="language-ts">// SayHi Code · src/main.ts  L181
+<pre><code class="language-ts">// 进入 SayHi Code 主进程 · 本地后端
+// src/main.ts  L181
 const files = project ? await loadScope(project, args.files) : [];
 
-// SayHi Code · src/main.ts  L196
+// 进入 SayHi Code 主进程 · 本地后端
+// src/main.ts  L196
 const { prompt, details, preview: contextPreview } = preparePrompt(args, files, session.turns, store.memories(session.id), key, profiles);
 
-// SayHi Code · src/agent.ts  L220
+// 进入 SayHi Code 主进程 · 本地后端
+// src/agent.ts  L220
 prompt = JSON.stringify({ request: args.request, history, approvedPlan, priorPlan, files: excerpts });
 
-// SayHi Code · src/main.ts  L212–215
+// 进入 SayHi Code 主进程 · 本地后端
+// src/main.ts  L212–215
   if (!(await confirm(title, description, sendLabel))) return state();
 }
 
 return withRun(session.id, async (signal, report) =&gt; {
 </code></pre>
 <p><strong>取消时</strong>　本例第一次请求的文件节选最多取 1,400 个字符，未包含第 87 行。取消发送会直接返回当前状态。确认后才经 withRun 复核文件并进入 runAgent。</p>
-<p>&lt;details&gt;
-&lt;summary&gt;相关源码位置&lt;/summary&gt;</p>
+<p><strong>相关源码位置</strong></p>
 <p><code>SayHi main.ts L181</code>　·　<code>SayHi main.ts L196</code>　·　<code>SayHi agent.ts L220</code>　·　<code>SayHi main.ts L215</code>　·　<code>SayHi main.ts L132</code>　·　<code>SayHi main.ts L172</code>　·　<code>SayHi agent.ts L183</code>　·　<code>SayHi workspace.ts L175</code>　·　<code>SayHi main.ts L66</code></p>
-<p>&lt;/details&gt;</p>
 <h3>2.4　谁创建 Agent？</h3>
 <p><code>runAgent()</code> 用 <code>modelClient</code> 准备模型配置和通信函数，用 <code>readTools</code> 准备只读工具。它把本轮提示词、工具和回调装进 <code>core</code>。<code>engine</code> 选了 <code>pi</code>，接下来调用 <code>runPiEngine(core, model, …)</code>。这里才第一次看到 <code>new Agent</code>。</p>
-<pre><code class="language-ts">// SayHi Code · src/main.ts  L249–250
+<pre><code class="language-ts">// 进入 SayHi Code 主进程 · 本地后端
+// src/main.ts  L249–250
 answer = await runAgent({ args, prompt, endpoint, key, files, signal, report, budget: contextPreview?.budget,
   taskTurn: pending, plannedItems: proposing ? parent?.tasks?.items : undefined, reviewPlan: parent?.plan, team, profiles });
 
-// SayHi Code · src/agent.ts  L402–403
+// 进入 SayHi Code 主进程 · 本地后端
+// src/agent.ts  L402–403
 const { runPiEngine } = await import('./pi-engine.js');
 await runPiEngine(core, model, () =&gt; !!changes);
 
-// SayHi Code · src/pi-engine.ts  L7–10
+// 进入 SayHi Code 适配器 · 主进程调用 Pi
+// src/pi-engine.ts  L7–10
 const agent = new Agent({
   initialState: { model, tools, systemPrompt },
   toolExecution: 'sequential',
@@ -107,32 +177,32 @@ const agent = new Agent({
 <li><strong>tools · toolExecution</strong>　三个工具对象已准备好。sequential 决定同一批有多个调用时按顺序执行。现在还没开始查文件。</li>
 </ul>
 <p><strong>对象寿命</strong>　构造完毕，实例已有系统消息和工具。当前 SayHi Code 每次进入 runPiEngine 都新建一个实例，后续两次模型请求共用它。</p>
-<p>&lt;details&gt;
-&lt;summary&gt;相关源码位置&lt;/summary&gt;</p>
+<p><strong>相关源码位置</strong></p>
 <p><code>SayHi main.ts L249</code>　·　<code>SayHi agent.ts L403</code>　·　<code>SayHi pi-engine.ts L7</code>　·　<code>SayHi agent.ts L317</code>　·　<code>SayHi agent.ts L324</code>　·　<code>SayHi agent.ts L341</code>　·　<code>SayHi pi-engine.ts L16</code>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts#L241">agent.ts L241</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts#L86">agent.ts L86</a></p>
-<p>&lt;/details&gt;</p>
 <h3>2.5　创建完毕，哪一行真正启动它？</h3>
-<p>宿主先用 <code>agent.subscribe</code> 安装监听器，再调用一次 <code>await agent.prompt(prompt)</code>。Pi 将提示词字符串包装成一条 <code>role: &quot;user&quot;</code> 消息，交给 <code>runPromptMessages</code>。这里传进去的是包含用户问题、已选历史和文件节选的整段字符串。</p>
-<pre><code class="language-ts">// SayHi Code · src/pi-engine.ts  L18
+<p>SayHi Code 先用 <code>agent.subscribe</code> 安装监听器，再调用一次 <code>await agent.prompt(prompt)</code>。Pi 将提示词字符串包装成一条 <code>role: &quot;user&quot;</code> 消息，交给 <code>runPromptMessages</code>。这里传进去的是包含用户问题、已选历史和文件节选的整段字符串。</p>
+<pre><code class="language-ts">// 进入 SayHi Code 适配器 · 主进程调用 Pi
+// src/pi-engine.ts  L18
 agent.subscribe(event =&gt; {
 
-// SayHi Code · src/pi-engine.ts  L28–30
+// 进入 SayHi Code 适配器 · 主进程调用 Pi
+// src/pi-engine.ts  L28–30
 try {
   await agent.prompt(prompt);
   if (agent.state.errorMessage) throw new Error('Pi 模型请求未完成。');
 
-// Pi · packages/agent/src/agent.ts  L388–389
+// 进入 Pi Agent Core 源码 · 主进程内
+// packages/agent/src/agent.ts  L388–389
 const messages = this.normalizePromptInput(input, images);
 await this.runPromptMessages(messages);
 </code></pre>
 <p><strong>运行范围</strong>　runWithLifecycle 建立本次运行的完成信号和内部中止控制器，标记实例忙碌。一次 prompt 等待整个运行，能跨越多个模型回合。</p>
-<p>&lt;details&gt;
-&lt;summary&gt;相关源码位置&lt;/summary&gt;</p>
+<p><strong>相关源码位置</strong></p>
 <p><code>SayHi pi-engine.ts L18</code>　·　<code>SayHi pi-engine.ts L29</code>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts#L389">agent.ts L389</a>　·　<code>SayHi pi-engine.ts L18</code>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts#L438">agent.ts L438</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts#L527">agent.ts L527</a>　·　<code>SayHi pi-engine.ts L25</code></p>
-<p>&lt;/details&gt;</p>
 <h3>2.6　runAgentLoop 的六个参数分别做什么？</h3>
 <p>调用关系是 <code>runPromptMessages → runWithLifecycle → runAgentLoop</code>。把下面六个参数按用途分成三对，先看数据，再看控制，最后看取消和通信。</p>
-<pre><code class="language-ts">// Pi · packages/agent/src/agent.ts  L445–453
+<pre><code class="language-ts">// 进入 Pi Agent Core 源码 · 主进程内
+// packages/agent/src/agent.ts  L445–453
 await this.runWithLifecycle(async (signal) =&gt; {
   await runAgentLoop(
     messages,
@@ -148,17 +218,17 @@ await this.runWithLifecycle(async (signal) =&gt; {
 <li><strong>② createContextSnapshot()</strong>　已有的 system 消息和可执行工具。快照复制两个数组，里面仍能引用同一个工具对象。</li>
 <li><strong>③ createLoopConfig(options)</strong>　模型配置、工具执行顺序、回合结束条件等策略。</li>
 <li><strong>④ event → processEvents</strong>　让循环把消息和进度交还实例，再由实例通知订阅者。</li>
-<li><strong>⑤ signal</strong>　中止信号。点击停止时，宿主可以通过 agent.abort() 向本次循环传递取消。</li>
+<li><strong>⑤ signal</strong>　中止信号。点击停止时，SayHi Code 可以通过 agent.abort() 向本次循环传递取消。</li>
 <li><strong>⑥ streamFunction</strong>　真正需要模型时回调的通信函数。本例复用构造时注入的 streamFn。</li>
 </ul>
 <p><strong>定位提示</strong>　这六个参数传给 runAgentLoop。agent-loop.ts 第 47 行另有一个名为 agentLoop 的包装函数，本例不走那里。</p>
-<p>&lt;details&gt;
-&lt;summary&gt;相关源码位置&lt;/summary&gt;</p>
+<p><strong>相关源码位置</strong></p>
 <p><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts#L446">agent.ts L446</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts#L471">agent.ts L471</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts#L479">agent.ts L479</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts#L489">agent.ts L489</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L111">agent-loop.ts L111</a></p>
-<p>&lt;/details&gt;</p>
-<h3>2.7　进入 while 之前，手里有什么？</h3>
+<h3>2.7　哪一行启动了真正的循环？</h3>
+<p><a href="../../atlas/#learn/01/2/while">单独查看两层 while</a></p>
 <p><code>runAgentLoop</code> 把本次输入和快照合并。工具声明没变，工作消息刚好是 <code>[system, user]</code>。<code>currentContext.messages</code> 供下一次模型请求读取，<code>newMessages</code> 只记录本次新增，初始仅有 <code>[user]</code>。发完开始事件，Pi 把它们交给 <code>runLoop</code>。</p>
-<pre><code class="language-ts">// Pi · packages/agent/src/agent-loop.ts  L119–124
+<pre><code class="language-ts">// 进入 Pi Agent Core 源码 · 主进程内
+// packages/agent/src/agent-loop.ts  L119–124
 const initialMessages = declareToolChanges(context, prompts);
 const newMessages: AgentMessage[] = [...initialMessages];
 const currentContext: AgentContext = {
@@ -166,22 +236,22 @@ const currentContext: AgentContext = {
   messages: [...context.messages, ...initialMessages],
 };
 
-// Pi · packages/agent/src/agent-loop.ts  L133–134
+// 进入 Pi Agent Core 源码 · 主进程内
+// packages/agent/src/agent-loop.ts  L133–134
 await runLoop(currentContext, newMessages, config, signal, emit, streamFn ?? getDefaultStreamFn());
 return newMessages;
 
-// Pi · packages/agent/src/agent-loop.ts  L188–192
+// 进入 Pi Agent Core 源码 · 主进程内
+// packages/agent/src/agent-loop.ts  L188–192
 while (true) {
   let hasMoreToolCalls = true;
 
   // Inner loop: process tool calls and steering messages
   while (hasMoreToolCalls || pendingMessages.length &gt; 0) {
 </code></pre>
-<p><strong>第一个判断</strong>　第 189 行先设 hasMoreToolCalls = true，保证内层循环至少运行一次。这里还没有任何模型回复。我们先写出这段循环的最小版本，再看 Pi 的每个关键分支。</p>
-<p>&lt;details&gt;
-&lt;summary&gt;相关源码位置&lt;/summary&gt;</p>
+<p><strong>第一个判断</strong>　L188 的外层 while 负责在一轮工作结束后检查追问和继续指令。L189 先把标记设为 true，L192 的内层 while 因此可以第一次进入。到这里模型请求次数仍为 0。</p>
+<p><strong>相关源码位置</strong></p>
 <p><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L123">agent-loop.ts L123</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L133">agent-loop.ts L133</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L192">agent-loop.ts L192</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L126">agent-loop.ts L126</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L172">agent-loop.ts L172</a></p>
-<p>&lt;/details&gt;</p>
 <h2>三、拿掉框架细节，循环还要留下哪几行？</h2>
 <p>刚才我们跟到了 runLoop 的入口。现在用一份消息列表走完两个回合。第一遍关注工具调用，第二遍关注 return。</p>
 <p>假设一次最多请求一个已注册的只读工具，参数已校验、没有取消或错误，也没有插话。ask 代表一次完整模型请求，declarations 只提取工具说明。这里用一个数组表示工作上下文，完整回答保留在最后一条消息里。这是教学伪代码，不能直接替代实际运行的引擎。</p>
@@ -250,32 +320,35 @@ while (true) {
 </tr>
 <tr>
 <td>任务验收、请求上限与中止</td>
-<td>找到赋值语句仍需核对结果。本次普通单体路径的模型请求上限为 10 次，由 SayHi Code 在 stream 里检查。取消信号由宿主与 Pi 一起传递。</td>
+<td>找到赋值语句仍需核对结果。本次普通单体路径的模型请求上限为 10 次，由 SayHi Code 在 stream 里检查。取消信号由 SayHi Code 与 Pi 一起传递。</td>
 <td>18 结果验收与回归评估、19 运行追踪、成本与模型选择、21 事件、调度与取消</td>
 </tr>
 </tbody>
 </table>
 <p>这条路径从 Agent.prompt 进入 runAgentLoop。底层事件流包装函数 agentLoop、从已有消息续跑的 runAgentLoopContinue 都是另外的入口。各厂商的兼容字段只在排查具体协议问题时展开，本例的继续判断用不到它们。</p>
-<h2>四、第一个回合，模型为什么会要求搜索？</h2>
-<p>从伪代码第 3 行回到 Pi 的第 251 行。第一次模型请求的原料已经齐了。</p>
+<h2>四、第一次请求模型，发出了什么？</h2>
+<p>内层 while 第一次成立，Pi 执行 <code>agent-loop.ts</code> 的第 251 行。这时模型只知道可以调用什么工具，还看不到文件第 87 行。</p>
 <p>对应最小循环的第 3–4 行。</p>
 <pre><code class="language-ts">const reply = await ask(messages, declarations(tools))
 messages.push(reply)
 </code></pre>
 <h3>4.1　模型收到工具的哪一部分？</h3>
 <p>首轮节选里缺少赋值语句。搜索声明告诉模型，可以根据一个关键词查找已授权代码。模型是否提出这个动作取决于回复内容，这次回放预设它先查 <code>setStatus</code>。</p>
-<pre><code class="language-ts">// Pi · packages/agent/src/agent-loop.ts  L250–252
+<pre><code class="language-ts">// 进入 Pi Agent Core 源码 · 主进程内
+// packages/agent/src/agent-loop.ts  L250–252
 // Stream assistant response
 const message = await streamAssistantResponse(currentContext, config, signal, emit, streamFunction);
 newMessages.push(message);
 
-// SayHi Code · src/agent.ts  L49–52
+// 进入 SayHi Code 主进程 · 本地后端
+// src/agent.ts  L49–52
 const searchSpec = {
   name: 'search_source', label: '检索代码', parameters: query,
   description: '在本轮授权文件里查找字面文本，返回匹配文件、行号及摘要。',
 };
 
-// Pi · packages/ai/src/utils/transcript.ts  L123–128
+// 进入 Pi AI 源码 · 模型通信层
+// packages/ai/src/utils/transcript.ts  L123–128
 export function toToolDeclaration(tool: Tool): Tool {
   return {
     name: tool.name,
@@ -289,13 +362,12 @@ export function toToolDeclaration(tool: Tool): Tool {
 参数      keyword（非空字符串）
 </code></pre>
 <p><strong>发送范围</strong>　L251 调用 <code>streamAssistantResponse</code>，经注入的 <code>streamFunction</code> 和 Pi AI 准备请求。正常联网时，地址是已配置的 <code>baseUrl</code> 加 <code>/chat/completions</code>，方法是 POST。请求中只有工具声明，可执行函数留在本机。</p>
-<p>&lt;details&gt;
-&lt;summary&gt;相关源码位置&lt;/summary&gt;</p>
+<p><strong>相关源码位置</strong></p>
 <p><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L251">agent-loop.ts L251</a>　·　<code>SayHi agent.ts L50</code>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/utils/transcript.ts#L127">transcript.ts L127</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L404">agent-loop.ts L404</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L412">agent-loop.ts L412</a>　·　<code>SayHi agent.ts L347</code>　·　<code>SayHi agent.ts L358</code>　·　<code>SayHi agent.ts L289</code>　·　<code>SayHi agent.ts L243</code>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/api/openai-completions.ts#L780">openai-completions.ts L780</a>　·　<code>SayHi contracts.ts L260</code>　·　<code>SayHi agent.ts L311</code></p>
-<p>&lt;/details&gt;</p>
 <h3>4.2　第一条助手消息里装的是什么？</h3>
 <p>收到第一段参数时，关键词还不完整。Pi AI 把这次预设响应中的两段参数合并。流结束时，Pi 将最终助手消息留在工作上下文并发出 <code>message_end</code>。下面只展开这条消息里的调用块。</p>
-<pre><code class="language-ts">// Pi · packages/agent/src/agent-loop.ts  L455–460
+<pre><code class="language-ts">// 进入 Pi Agent Core 源码 · 主进程内
+// packages/agent/src/agent-loop.ts  L455–460
 const finalMessage = await result();
 if (addedPartial) {
   context.messages[context.messages.length - 1] = finalMessage;
@@ -310,10 +382,8 @@ if (addedPartial) {
 }
 </code></pre>
 <p><strong>三个字段</strong>　name 选择哪一个工具，arguments 说明要查什么，id 标记这一次调用。现在只有搜索请求，还没有搜索结果。</p>
-<p>&lt;details&gt;
-&lt;summary&gt;相关源码位置&lt;/summary&gt;</p>
+<p><strong>相关源码位置</strong></p>
 <p><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L457">agent-loop.ts L457</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/api/openai-completions.ts#L586">openai-completions.ts L586</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L464">agent-loop.ts L464</a></p>
-<p>&lt;/details&gt;</p>
 <h2>五、谁把工具名变成一次本地函数调用？</h2>
 <p>模型只给了一个名字和一组参数。要把它变成可以执行的动作，Pi 得先确认调用有效，再找到本机的实现。</p>
 <p>对应最小循环的第 5–7 行。</p>
@@ -322,26 +392,27 @@ if (!call) return
 const tool = tools.find(t =&gt; t.name === call.name)
 </code></pre>
 <h3>5.1　先找结构化调用，再找工具对象</h3>
-<p>模型即使在正文里写了“我来搜索”，也不会触发本地函数。Pi 检查完整消息中是否有 <code>type === &quot;toolCall&quot;</code> 的内容块。本例找到一个。宿主指定了顺序执行，Pi 进入这一批调用的处理函数。</p>
-<pre><code class="language-ts">// Pi · packages/agent/src/agent-loop.ts  L268–272
+<p>模型即使在正文里写了“我来搜索”，也不会触发本地函数。Pi 检查完整消息中是否有 <code>type === &quot;toolCall&quot;</code> 的内容块。本例找到一个。SayHi Code 指定了顺序执行，Pi 进入这一批调用的处理函数。</p>
+<pre><code class="language-ts">// 进入 Pi Agent Core 源码 · 主进程内
+// packages/agent/src/agent-loop.ts  L268–272
 const toolCalls = message.content.filter((c) =&gt; c.type === &quot;toolCall&quot;);
 
 const toolResults: ToolResultMessage[] = [];
 hasMoreToolCalls = false;
 if (toolCalls.length &gt; 0) {
 
-// Pi · packages/agent/src/agent-loop.ts  L725–726
+// 进入 Pi Agent Core 源码 · 主进程内
+// packages/agent/src/agent-loop.ts  L725–726
 const tool = tools.find((t) =&gt; t.name === toolCall.name);
 if (!tool) {
 </code></pre>
 <p><strong>执行前</strong>　名称匹配后还要校验参数并经过 beforeToolCall。只有这些检查通过，本次请求才会进入函数体。</p>
-<p>&lt;details&gt;
-&lt;summary&gt;相关源码位置&lt;/summary&gt;</p>
+<p><strong>相关源码位置</strong></p>
 <p><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L268">agent-loop.ts L268</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L725">agent-loop.ts L725</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L279">agent-loop.ts L279</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L530">agent-loop.ts L530</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L736">agent-loop.ts L736</a>　·　<code>SayHi pi-engine.ts L11</code></p>
-<p>&lt;/details&gt;</p>
 <h3>5.2　从 Pi 跨到 SayHi Code 的那一行</h3>
 <p><code>prepared.tool</code> 指向创建 Agent 前就准备好的那个搜索工具。Pi 通过普通函数调用把控制权交给它。下方第一段是调用方，第二段是接收方。对齐参数就能看懂接口。</p>
-<pre><code class="language-ts">// Pi · packages/agent/src/agent-loop.ts  L835–843
+<pre><code class="language-ts">// 进入 Pi Agent Core 源码 · 主进程内
+// packages/agent/src/agent-loop.ts  L835–843
 const result = await prepared.tool.execute(
   prepared.toolCall.id,
   prepared.args as never,
@@ -352,13 +423,14 @@ const result = await prepared.tool.execute(
   },
 );
 
-// SayHi Code · src/agent.ts  L80–83
-const search: DeskTool&lt;typeof query&gt; = {
+// 进入 SayHi Code 主进程 · 本地后端
+// src/agent.ts  L80–83
+const search: LocalTool&lt;typeof query&gt; = {
   ...searchSpec,
   async execute(_, { keyword }) {
     signal.throwIfAborted();
 </code></pre>
-<p><strong>参数对应</strong>　第一个实参 call_1 传给第一个形参 <code>_</code>，本工具忽略它。第二个实参是校验过的对象，解构得到 <code>keyword</code>。Pi 还传入信号和进度回调，搜索函数用的是闭包里的宿主信号和 <code>report</code>。</p>
+<p><strong>参数对应</strong>　第一个实参 call_1 传给第一个形参 <code>_</code>，本工具忽略它。第二个实参是校验过的对象，解构得到 <code>keyword</code>。Pi 还传入信号和进度回调，搜索函数用的是闭包里的 SayHi Code 信号和 <code>report</code>。</p>
 <h2>六、只给一个关键词，为什么能查到第 87 行？</h2>
 <p>这时控制权已经交给 execute()。搜索方法会收到编号和参数，真正拿来匹配的是 keyword。</p>
 <p>对应最小循环的第 8 行。</p>
@@ -366,11 +438,13 @@ const search: DeskTool&lt;typeof query&gt; = {
 </code></pre>
 <h3>6.1　此时再打开 search_source 的函数体</h3>
 <p>传来的参数只有 <code>keyword</code>。文件从哪里来？回看创建工具时的 <code>readTools(scope, accessed, signal, report)</code>。它把选定范围转换为 <code>files</code>，在同一个函数里定义搜索方法。这个方法保留了对外层变量的引用，这就是闭包。</p>
-<pre><code class="language-ts">// SayHi Code · src/agent.ts  L54–55
-function readTools(scope: SourceFile[], accessed: Set&lt;string&gt;, signal: AbortSignal, report: CoreOptions['report']): DeskTool[] {
+<pre><code class="language-ts">// 进入 SayHi Code 主进程 · 本地后端
+// src/agent.ts  L54–55
+function readTools(scope: SourceFile[], accessed: Set&lt;string&gt;, signal: AbortSignal, report: CoreOptions['report']): LocalTool[] {
   const files = scope.map(file =&gt; ({ path: file.path, ...selectedText(file) }));
 
-// SayHi Code · src/agent.ts  L85–93
+// 进入 SayHi Code 主进程 · 本地后端
+// src/agent.ts  L85–93
 const matches: string[] = [];
 for (const file of files) {
   accessed.add(file.path);
@@ -382,13 +456,12 @@ for (const file of files) {
 return reply(matches.join('\n') || '未命中');
 </code></pre>
 <p><strong>两个时刻</strong>　文件范围在创建工具时确定。关键词由模型本轮提出。两轮模型请求共用这份授权快照。</p>
-<p>&lt;details&gt;
-&lt;summary&gt;相关源码位置&lt;/summary&gt;</p>
+<p><strong>相关源码位置</strong></p>
 <p><code>SayHi agent.ts L55</code>　·　<code>SayHi agent.ts L88</code>　·　<code>SayHi agent.ts L50</code>　·　<code>SayHi agent.ts L39</code>　·　<code>SayHi workspace.ts L125</code>　·　<code>SayHi agent.ts L96</code></p>
-<p>&lt;/details&gt;</p>
 <h3>6.2　第 87 行是怎样算出来的？</h3>
 <p><code>matchingLines</code> 按行处理所选文本，用 <code>includes</code> 做字面匹配。样例从文件第一行开始，第 87 行的数组下标是 86。起始行号 1 加上 86，才是要展示的原文件行号。</p>
-<pre><code class="language-ts">// SayHi Code · src/workspace.ts  L160–164
+<pre><code class="language-ts">// 进入 SayHi Code 主进程 · 本地后端
+// src/workspace.ts  L160–164
 export function* matchingLines(file: { text: string; firstLine: number }, keyword: string) {
   for (const [index, text] of file.text.split('\n').entries()) {
     if (text.includes(keyword)) yield { line: file.firstLine + index, text };
@@ -408,7 +481,8 @@ toolName: call.name, content: result.content })
 </code></pre>
 <h3>7.1　先把结果和请求配成一对</h3>
 <p>Pi 用 <code>createToolResultMessage</code> 给返回内容补上角色、工具名和调用编号。哪怕连续两次都调用 search_source，只要编号不同，就知道这份结果对应哪一次请求。</p>
-<pre><code class="language-ts">// Pi · packages/agent/src/agent-loop.ts  L933–937
+<pre><code class="language-ts">// 进入 Pi Agent Core 源码 · 主进程内
+// packages/agent/src/agent-loop.ts  L933–937
 function createToolResultMessage(finalized: FinalizedToolCallOutcome): ToolResultMessage {
   return {
     role: &quot;toolResult&quot;,
@@ -419,13 +493,12 @@ function createToolResultMessage(finalized: FinalizedToolCallOutcome): ToolResul
 toolResult → toolCallId = call_1，返回第 87 行
 </code></pre>
 <p><strong>时间差</strong>　message_end 已让 Agent 实例记住工具结果。循环还得等这一批调用返回，才能更新下一次请求要读的工作消息。</p>
-<p>&lt;details&gt;
-&lt;summary&gt;相关源码位置&lt;/summary&gt;</p>
+<p><strong>相关源码位置</strong></p>
 <p><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L936">agent-loop.ts L936</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L581">agent-loop.ts L581</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L951">agent-loop.ts L951</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts#L587">agent.ts L587</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/api/openai-completions.ts#L1343">openai-completions.ts L1343</a></p>
-<p>&lt;/details&gt;</p>
 <h3>7.2　要再问一次，需要同时解决两个问题</h3>
 <p>一是能否继续。普通搜索没有要求终止，<code>hasMoreToolCalls</code> 变为 true。二是下一轮带什么。L284 把结果追加到工作上下文，L285 另记本次新增消息。两处 <code>push</code> 各有用途。</p>
-<pre><code class="language-ts">// Pi · packages/agent/src/agent-loop.ts  L280–286
+<pre><code class="language-ts">// 进入 Pi Agent Core 源码 · 主进程内
+// packages/agent/src/agent-loop.ts  L280–286
 toolResults.push(...executedToolBatch.messages);
 hasMoreToolCalls = !executedToolBatch.terminate;
 
@@ -434,7 +507,8 @@ for (const result of toolResults) {
   newMessages.push(result);
 }
 
-// Pi · packages/agent/src/agent-loop.ts  L251
+// 进入 Pi Agent Core 源码 · 主进程内
+// packages/agent/src/agent-loop.ts  L251
 const message = await streamAssistantResponse(currentContext, config, signal, emit, streamFunction);
 </code></pre>
 <ul>
@@ -442,10 +516,8 @@ const message = await streamAssistantResponse(currentContext, config, signal, em
 <li><strong>请求 ② · 4 条</strong>　system → user → assistant（查 setStatus）→ tool（第 87 行）</li>
 </ul>
 <p><strong>第二轮</strong>　<code>finishTurn</code> 未要求提前结束。这条路径回到 L192 的 <code>while</code>，再到同一个 L251。适配器把内部的 <code>toolResult</code> 转成请求体中的 <code>tool</code>。模型现在才收到第 87 行。</p>
-<p>&lt;details&gt;
-&lt;summary&gt;相关源码位置&lt;/summary&gt;</p>
+<p><strong>相关源码位置</strong></p>
 <p><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L284">agent-loop.ts L284</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L251">agent-loop.ts L251</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L691">agent-loop.ts L691</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L295">agent-loop.ts L295</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L192">agent-loop.ts L192</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L398">agent-loop.ts L398</a></p>
-<p>&lt;/details&gt;</p>
 <h2>八、循环何时结束，回答怎样回到会话？</h2>
 <p>第二次回复带回了文字。沿着这段文字走回最开始的输入框，分清界面先显示什么、最后保存什么。</p>
 <p>对应最小循环的第 6 行。</p>
@@ -453,7 +525,8 @@ const message = await streamAssistantResponse(currentContext, config, signal, em
 </code></pre>
 <h3>8.1　模型还在输出时，用户为什么已经能读到文字？</h3>
 <p><code>runPiEngine</code> 在启动前订阅了两类事件。文本增量通过 <code>report</code> 推给界面，React 把片段追加到临时的 <code>run.text</code>。每条完整助手消息结束时，另一路 <code>onMessage</code> 提取正文写入 <code>lastText</code>。本例最后一次写入的才是答复。</p>
-<pre><code class="language-ts">// SayHi Code · src/pi-engine.ts  L18–24
+<pre><code class="language-ts">// 进入 SayHi Code 适配器 · 主进程调用 Pi
+// src/pi-engine.ts  L18–24
 agent.subscribe(event =&gt; {
   if (signal.aborted) return;
   if (event.type === 'message_update' &amp;&amp; event.assistantMessageEvent.type === 'text_delta') {
@@ -462,7 +535,22 @@ agent.subscribe(event =&gt; {
   if (event.type === 'message_end' &amp;&amp; event.message.role === 'assistant') onMessage(event.message);
 });
 
-// SayHi Code · src/renderer.tsx  L347–350
+// 进入 SayHi Code 主进程 · 本地后端
+// src/main.ts  L74–76
+  const event: Progress = { runId: id, seq: ++seq, sessionId, kind, message, tasks, team, room };
+  win.webContents.send('progress', event);
+};
+
+// 进入 SayHi Code 预加载桥 · 渲染进程隔离环境
+// src/preload.cts  L29–33
+onProgress: notify =&gt; {
+  const handler = (_event: Electron.IpcRendererEvent, progress: Progress) =&gt; notify(progress);
+  ipcRenderer.on('progress', handler);
+  return () =&gt; ipcRenderer.removeListener('progress', handler);
+},
+
+// 进入 SayHi Code 前端 · React 渲染进程
+// src/renderer.tsx  L347–350
 setRun(prev =&gt; {
   if (!prev || prev.stopped) return prev;
   return event.kind === 'text' ? { ...prev, text: prev.text + event.message } :
@@ -471,20 +559,20 @@ setRun(prev =&gt; {
 <pre><code class="language-text">Pi 文本增量 → report → progress → run.text
 Pi 完整助手消息 → onMessage → lastText
 </code></pre>
-<p><strong>界面上</strong>　界面通过进度通知显示生成中的文字。这时，最初的 await desk.generate(args) 还在等待。</p>
-<p>&lt;details&gt;
-&lt;summary&gt;相关源码位置&lt;/summary&gt;</p>
+<p><strong>界面上</strong>　界面通过进度通知显示生成中的文字。这时，最初的 await sayhiCode.generate(args) 还在等待。</p>
+<p><strong>相关源码位置</strong></p>
 <p><code>SayHi pi-engine.ts L21</code>　·　<code>SayHi renderer.tsx L349</code>　·　<code>SayHi main.ts L75</code>　·　<code>SayHi preload.cts L31</code>　·　<code>SayHi renderer.tsx L338</code>　·　<code>SayHi renderer.tsx L519</code>　·　<code>SayHi agent.ts L369</code></p>
-<p>&lt;/details&gt;</p>
 <h3>8.2　谁决定退出，谁负责收尾？</h3>
 <p>第二次响应中没有工具调用。L271 重置的标记保持 false，也没有插话。外层再检查后续消息和显式继续要求，均为空才自然结束。Pi 等最后的事件订阅者返回，再由 <code>finally</code> 调用 <code>finishRun()</code>。</p>
-<pre><code class="language-ts">// Pi · packages/agent/src/agent-loop.ts  L326–329
+<pre><code class="language-ts">// 进入 Pi Agent Core 源码 · 主进程内
+// packages/agent/src/agent-loop.ts  L326–329
   break;
 }
 
 await emit({ type: &quot;agent_end&quot;, messages: newMessages });
 
-// Pi · packages/agent/src/agent.ts  L560–566
+// 进入 Pi Agent Core 源码 · 主进程内
+// packages/agent/src/agent.ts  L560–566
 private finishRun(): void {
   this._state.isStreaming = false;
   this._state.streamingMessage = undefined;
@@ -494,57 +582,50 @@ private finishRun(): void {
 }
 </code></pre>
 <p><strong>运行结束</strong>　<code>agent_end</code> 表示事件发完。清理后 <code>isStreaming</code> 才变成 false。<code>prompt()</code> 返回 <code>Promise&lt;void&gt;</code>，调用方靠它等待这次运行结束。消息仍在实例历史里。实例失去全部引用后才可能被垃圾回收。</p>
-<p>&lt;details&gt;
-&lt;summary&gt;相关源码位置&lt;/summary&gt;</p>
+<p><strong>相关源码位置</strong></p>
 <p><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L329">agent-loop.ts L329</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts#L565">agent.ts L565</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L271">agent-loop.ts L271</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L304">agent-loop.ts L304</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L311">agent-loop.ts L311</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L320">agent-loop.ts L320</a>　·　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts#L538">agent.ts L538</a>　·　<code>SayHi pi-engine.ts L32</code></p>
-<p>&lt;/details&gt;</p>
 <h3>8.3　为什么结束后重新打开会话还能读到答案？</h3>
-<p><code>runAgent()</code> 用 <code>lastText</code> 组装业务结果。主进程复核文件，追加一条会话记录并调用 <code>store.touch(session)</code> 保存。<code>withRun</code> 发出进度结束通知，返回最新 <code>DeskState</code>。最开始等待 <code>desk.generate()</code> 的 <code>perform()</code> 恢复执行，用 <code>setData(next)</code> 刷新会话。</p>
-<pre><code class="language-ts">// SayHi Code · src/agent.ts  L431
+<p><code>runAgent()</code> 用 <code>lastText</code> 组装业务结果。主进程复核文件，追加一条会话记录并调用 <code>store.touch(session)</code> 保存。<code>withRun</code> 发出进度结束通知，返回最新 <code>AppState</code>。最开始等待 <code>sayhiCode.generate()</code> 的 <code>perform()</code> 恢复执行，用 <code>setData(next)</code> 刷新会话。</p>
+<pre><code class="language-ts">// 进入 SayHi Code 主进程 · 本地后端
+// src/agent.ts  L431
 return { text: lastText, changes, evaluation, accessed: [...accessed], activity: activity() };
 
-// SayHi Code · src/main.ts  L311–313
+// 进入 SayHi Code 主进程 · 本地后端
+// src/main.ts  L311–313
 session.turns.push({
   ...base, createdAt, accessed: answer.accessed, activity: answer.activity,
   plan: note + answer.text, mode: usable ? 'plan' : 'chat',
 
-// SayHi Code · src/main.ts  L320–321
+// 进入 SayHi Code 主进程 · 本地后端
+// src/main.ts  L320–321
 }
 store.touch(session);
 
-// SayHi Code · src/renderer.tsx  L386–388
+// 进入 SayHi Code 前端 · React 渲染进程
+// src/renderer.tsx  L386–388
 const next = await action();
 setData(next);
 return next;
 
-// SayHi Code · src/conversation.tsx  L89
+// 进入 SayHi Code 前端 · React 渲染进程
+// src/conversation.tsx  L89
 }}&gt;{turn.plan}&lt;/Markdown&gt;
 </code></pre>
 <pre><code class="language-text">本轮会话记录
 第 87 行为候选赋值位置。还需核对支付成功分支与持久化调用。
 </code></pre>
 <p><strong>回到问题</strong>　用户只发了一次消息，两个模型回合共用一个 Agent。SayHi Code 最后只追加一条会话记录。要确认支付成功后订单真的已写入数据库，还要检查触发分支和持久化结果。</p>
-<p>&lt;details&gt;
-&lt;summary&gt;相关源码位置&lt;/summary&gt;</p>
+<p><strong>相关源码位置</strong></p>
 <p><code>SayHi agent.ts L431</code>　·　<code>SayHi main.ts L313</code>　·　<code>SayHi main.ts L321</code>　·　<code>SayHi renderer.tsx L387</code>　·　<code>SayHi conversation.tsx L89</code>　·　<code>SayHi main.ts L306</code>　·　<code>SayHi store.ts L117</code>　·　<code>SayHi main.ts L89</code>　·　<code>SayHi renderer.tsx L343</code>　·　<code>SayHi renderer.tsx L513</code>　·　<code>SayHi conversation.tsx L114</code></p>
-<p>&lt;/details&gt;</p>
 <h3>用四个变化检查理解</h3>
-<p>&lt;details&gt;
-&lt;summary&gt;按下发送后，在确认窗口点了取消，已走到哪里？&lt;/summary&gt;</p>
+<p><strong>按下发送后，在确认窗口点了取消，已走到哪里？</strong></p>
 <p>主进程已经准备了节选，但在 withRun 之前就返回当前状态。本次新建 Agent、模型请求和工具执行都是 0。　<a href="../../atlas/#learn/01/2">二　从界面到循环</a></p>
-<p>&lt;/details&gt;</p>
-<p>&lt;details&gt;
-&lt;summary&gt;假如第一条助手消息直接给出了正文，还会搜文件吗？&lt;/summary&gt;</p>
+<p><strong>假如第一条助手消息直接给出了正文，还会搜文件吗？</strong></p>
 <p>本例没有新输入时，模型只会被问 1 次。没有结构化调用就不会执行工具。该客户端还会把未成功查阅文件的计划降为问答。　<a href="../../atlas/#learn/01/5">五　分派调用</a></p>
-<p>&lt;/details&gt;</p>
-<p>&lt;details&gt;
-&lt;summary&gt;执行过搜索，下一轮怎么可能仍然没有证据？&lt;/summary&gt;</p>
+<p><strong>执行过搜索，下一轮怎么可能仍然没有证据？</strong></p>
 <p>如果只记录 newMessages，漏掉向 currentContext.messages 回填，下一次请求就缺少工具结果。先对照发送的消息和 call_1，再检查执行日志。　<a href="../../atlas/#learn/01/7">七　回填再问</a></p>
-<p>&lt;/details&gt;</p>
-<p>&lt;details&gt;
-&lt;summary&gt;为什么看见文字后，程序可能还没有保存这条会话？&lt;/summary&gt;</p>
-<p>临时文字来自 progress。只有 runAgent 返回、文件复核通过、会话写入成功后，返回的 DeskState 才包含这条记录。　<a href="../../atlas/#learn/01/8">八　停止与回复</a></p>
-<p>&lt;/details&gt;</p>
+<p><strong>为什么看见文字后，程序可能还没有保存这条会话？</strong></p>
+<p>临时文字来自 progress。只有 runAgent 返回、文件复核通过、会话写入成功后，返回的 AppState 才包含这条记录。　<a href="../../atlas/#learn/01/8">八　停止与回复</a></p>
 <p><strong>本课到此结束。</strong>　能从发送键讲到会话记录，并准确说出为什么 L251 会执行两次，就已经掌握这条路径。</p>
 <hr>
 <h2>附录　需要核对运行细节时再查</h2>
@@ -621,7 +702,7 @@ return next;
 <td><a href="../../atlas/#loop/01/3">Agent 与状态</a></td>
 <td>runPiEngine 调用 new Agent，构造器创建 _state。</td>
 <td>状态记录消息、暂存流式草稿、跟踪待执行编号。</td>
-<td>一次 prompt 完成时历史仍在。宿主可决定保留还是丢弃实例。</td>
+<td>一次 prompt 完成时历史仍在。SayHi Code 可决定保留还是丢弃实例。</td>
 </tr>
 <tr>
 <td><a href="../../atlas/#loop/01/4">ActiveRun</a></td>
@@ -667,9 +748,9 @@ return next;
 </tr>
 <tr>
 <td><a href="../../atlas/#loop/01/18">订阅函数与信号</a></td>
-<td>宿主用 subscribe 注册观察者，同时监听外部 abort。</td>
+<td>SayHi Code 用 subscribe 注册观察者，同时监听外部 abort。</td>
 <td>Pi 先更新状态再通知，监听者更新正文与计量。</td>
-<td>宿主 finally 移除外部 abort 监听。订阅仍跟随 Agent，复用时可用 subscribe 的返回函数取消。</td>
+<td>SayHi Code finally 移除外部 abort 监听。订阅仍跟随 Agent，复用时可用 subscribe 的返回函数取消。</td>
 </tr>
 <tr>
 <td><a href="../../atlas/#loop/01/18">会话记录</a></td>
