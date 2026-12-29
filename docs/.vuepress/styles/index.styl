@@ -305,13 +305,18 @@
     padding 1rem 0.9rem 2.4rem
 
 // 首页项目入口
-.portal a.sayhi-entry
-  display inline-grid
-  grid-template-columns 42px auto 1fr 30px
-  align-items center
-  gap 0.3rem 1rem
+.portal .sayhi-projects
+  display grid
+  grid-template-columns repeat(2, minmax(0, 1fr))
+  gap 1rem
   margin-top 1.5rem
-  padding 0.65rem 1rem
+
+.portal a.sayhi-entry
+  display grid
+  grid-template-columns 42px 1fr 30px
+  align-items center
+  gap 0.15rem 1rem
+  padding 0.85rem 1rem
   color #0F0F0F
   background #F5C518
   border 3px solid #0F0F0F
@@ -322,30 +327,39 @@
     background #FFDC56
     text-decoration none
     box-shadow 6px 6px #0F0F0F
+  &.sayhi-code
+    background #B9F694
+    &:hover, &:focus-visible
+      background #D4FFBA
+  img
+    grid-row 1 / 3
   .sayhi-name
     font-size 1.28rem
     font-weight 900
     letter-spacing -0.03em
   .sayhi-note
-    padding-left 1rem
-    border-left 2px solid
+    grid-area 2 / 2
     font-size 0.88rem
     font-weight 650
     line-height 1.65
   .sayhi-open
+    grid-area 1 / 3 / 3 / 4
     font-size 1.6rem
     font-weight bold
     justify-self end
 
+@media (max-width: 960px)
+  .portal .sayhi-projects
+    grid-template-columns 1fr
+
 @media (max-width: 720px)
   .portal a.sayhi-entry
-    display grid
     grid-template-columns 42px 1fr 28px
     padding 0.65rem
     gap 0.2rem 0.5rem
+    img, .sayhi-open
+      grid-row 1
     .sayhi-note
       grid-column 1 / -1
       grid-row 2
-      padding-left 0
-      border 0
       font-size 0.81rem
