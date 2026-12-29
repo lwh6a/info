@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>实战 4 · 在 Code Desk 里自己实现 Agent Core · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css"></head>
+<body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
+<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/04">查看对应动图 ↗</a></nav><div class="check">项目实战 04 · 本文保留当时的版本和旧称 Code Desk。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 4 · 在 Code Desk 里自己实现 Agent Core</h1>
+<p>沿用<a href="../lab-02/">第二课的检索例子</a>。你想知道「订单在哪一行变成已支付？」模型提出搜索 <code>setStatus</code>，本机找到了 <code>OrderService.java:87</code>。<strong>谁负责把搜索结果交回模型，再问一次？</strong> 这就是这节课要接手的工作。</p>
+<p>本课对照 Code Desk 0.3.0 和 Pi v1.10.0。订单文件、第 87 行、<code>call_1</code> 和下文的模型回答是示例。末尾还有一个直接使用本次工程源码的练习。只读源码无需安装依赖，也不需要模型额度。</p>
+<h2>先打开三个文件</h2>
+<p>在 IDEA 打开 Code Desk，用连续两次 Shift 搜文件名，用 <code>⌘ L</code> 跳行。另一窗口打开 <code>&lt;教学目录&gt;/pi-1.10.0</code>，进入 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L251">packages/agent/src/agent-loop.ts</a>。Pro 上的 Code Desk 在 <code>&lt;工程目录&gt;/coding-desk</code>，Air 上在 <code>&lt;工程目录&gt;/coding-desk</code>。</p>
+<table>
+<thead>
+<tr>
+<th>Code Desk 源码</th>
+<th>第一遍只看这里</th>
+<th>先想一个问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>src/agent.ts:220</code></td>
+<td><code>if (args.engine === 'desk')</code></td>
+<td>切换引擎时，有哪些东西保持不变？</td>
+</tr>
+<tr>
+<td><code>src/pi-engine.ts:29</code></td>
+<td><code>await agent.prompt(prompt)</code></td>
+<td>为什么 Pi 只调了一次 <code>prompt</code>，却能向模型请求多次？</td>
+</tr>
+<tr>
+<td><code>src/agent-core.ts:38</code></td>
+<td><code>while (true)</code></td>
+<td>在哪里退出循环？哪条语句决定了模型下次能看到什么？</td>
+</tr>
+</tbody>
+</table>
+<p>前三课用的 0.2.2 把 Pi 的初始化和请求都写在 <code>src/agent.ts</code> 里。0.3.0 把 <code>new Agent()</code>、监听事件和 <code>agent.prompt()</code> 移到 <code>src/pi-engine.ts</code>，检索工具仍在 <code>src/agent.ts:54</code>。</p>
+<h2>1. 先把模型和引擎分开</h2>
+<p>看 <code>src/contracts.ts:103–113</code> 的 <code>Generate</code>。假设你选了一个兼容工具调用的模型，设置 <code>mode = 'plan'</code>、<code>engine = 'desk'</code>。</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>谁来用</th>
+<th>决定什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>connectionId</code> 和 <code>model</code></td>
+<td><code>main.ts</code>、<code>agent.ts</code></td>
+<td>哪个服务、哪个模型接收请求</td>
+</tr>
+<tr>
+<td><code>mode</code></td>
+<td><code>agent.ts:186–194</code></td>
+<td>当前任务能注册哪些工具</td>
+</tr>
+<tr>
+<td><code>engine</code></td>
+<td><code>agent.ts:220–225</code></td>
+<td>哪段本地代码接管循环</td>
+</tr>
+</tbody>
+</table>
+<p>选择器在 <code>src/renderer.tsx:447</code>。普通发送、生成差异、在线修订分别在第 339、352、361 行带上当前引擎。主进程在 <code>src/main.ts:102</code> 校验选项，在第 142 行准备本轮内容，第 171 行进入 <code>runAgent</code>。</p>
+<pre><code class="language-ts">if (args.engine === 'desk') {
+  await runDeskCore(core);
+} else {
+  const { runPiEngine } = await import('./pi-engine.js');
+  await runPiEngine(core, model, () =&gt; !!changes);
+}
+</code></pre>
+<p>两条分支拿到同一个 <code>core</code> 配置。Pi 分支需要 <code>model</code> 来初始化 <code>Agent</code>，还用 <code>hasChanges</code> 回调获知候选是否已生成。自研分支能直接从工具结果读到 <code>terminate</code>。选自研时，这条路径不会加载 <code>pi-engine.js</code> 或创建 Pi 的 <code>Agent</code>。</p>
+<p>这一层不自动回退。发送一次只选择一个引擎，失败后也不会用另一个引擎把代码再发一遍。</p>
+<h2>2. 保留通信，把控制权交给循环</h2>
+<p>先看 <code>src/agent-core.ts:20–28</code> 的 <code>CoreOptions</code>。理解 <code>stream</code> 最简单的方法是把它看成「给一组消息，拿回一次模型响应流」。模型地址、鉴权和网络协议留在外面。</p>
+<ul>
+<li><code>src/agent.ts:137</code> 的 <code>transport</code> 核对发送目标，处理 Kun 连接检查和认证请求头。</li>
+<li><code>src/agent.ts:202–212</code> 的 <code>stream</code> 计数并调用 Pi AI 的 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/api/openai-completions.ts#L652">streamSimple</a>。它把 <code>model</code> 和 <code>send</code> 保存在函数的外部作用域。自研循环只传上下文和取消信号。</li>
+<li><code>src/pi-engine.ts:10</code> 把同一个 <code>stream</code> 接到 Pi 的 <code>streamFn</code>。Pi 在 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L412">agent-loop.ts:412</a> 调它。自研引擎在 <code>src/agent-core.ts:41</code> 直接调它。</li>
+</ul>
+<p>看一次 <code>stream(...)</code>，就是一次模型请求。看一次 <code>runDeskCore(...)</code>，可能包括多次 <code>stream(...)</code>。请求预算放在共享入口，所以两个引擎每次生成都最多请求模型 10 次。调用两个本地工具不会直接用掉两次模型请求。</p>
+<h2>3. 让模型看到工具声明，让本地保留执行方法</h2>
+<p>到 <code>src/agent-core.ts:32–36</code>。这段代码只在进入循环前执行一次。</p>
+<pre><code class="language-ts">const context = normalizeContext({
+  systemPrompt,
+  tools: tools.map(toToolDeclaration),
+  messages: [{ role: 'user', content: [{ type: 'text', text: prompt }], timestamp: Date.now() }],
+});
+</code></pre>
+<p>打开 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/utils/transcript.ts#L123">toToolDeclaration</a>，你能看到它保留名称、描述、参数结构等声明字段。再看 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/utils/transcript.ts#L30">normalizeContext</a>，它把提示和声明放入开头的系统消息。适配器随后把声明转成 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/api/openai-completions.ts#L780">Chat Completions 的 tools</a>。</p>
+<p>这时电脑里有两份用途不同的数据。</p>
+<table>
+<thead>
+<tr>
+<th>位置</th>
+<th>本例里有什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tools</code></td>
+<td>带 <code>execute</code> 的本地对象，检索方法可以访问本轮授权的 <code>files</code></td>
+</tr>
+<tr>
+<td><code>context.messages</code></td>
+<td>系统说明、工具声明、用户问题及授权节选。模型只需知道 <code>search_source</code> 接受 <code>keyword</code></td>
+</tr>
+</tbody>
+</table>
+<p>把 <code>context</code> 放在 <code>while</code> 外面很重要。如果每次循环都重新创建它，上次查到的第 87 行就丢了。</p>
+<h2>4. 先显示文字，等整条消息完成再执行</h2>
+<p>对照 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L424">Pi 读取流式事件的循环</a> 和 <code>src/agent-core.ts:41–50</code>。</p>
+<pre><code class="language-ts">const response = stream(context, { signal });
+for await (const event of response) {
+  signal.throwIfAborted();
+  if (event.type === 'text_delta') report('text', event.delta);
+}
+const message = await response.result();
+</code></pre>
+<p><code>text_delta</code> 用于逐段显示。工具参数可能分几段到达，收到一半时不能执行。Pi AI 的 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/utils/event-stream.ts#L97">AssistantMessageEventStream</a> 会把结束或错误事件整理为最终消息。<code>response.result()</code> 取回这次请求的结果，不会再发一次请求。</p>
+<p>先看 <code>stopReason</code>，遇到错误或取消就退出。再把完整的 <code>message</code> 加进 <code>context.messages</code>。<code>onMessage</code> 负责累计服务报告的用量和提取本条正文。<strong>只有保留这条包含调用请求的 assistant 消息，随后回填的结果才有对应的请求。</strong></p>
+<h2>5. 用名字找到本地方法，用 ID 找回那次调用</h2>
+<p>假设第一条完整回复的 <code>content</code> 里有下面这段数据，已省略其他字段。</p>
+<pre><code class="language-json">{
+  &quot;type&quot;: &quot;toolCall&quot;,
+  &quot;id&quot;: &quot;call_1&quot;,
+  &quot;name&quot;: &quot;search_source&quot;,
+  &quot;arguments&quot;: { &quot;keyword&quot;: &quot;setStatus&quot; }
+}
+</code></pre>
+<p>在 <code>src/agent-core.ts:53</code> 用 <code>filter</code> 取出所有 <code>toolCall</code>。如果为空，函数直接返回，模型已经给出了最后一条消息。否则对每个调用依次做以下处理。</p>
+<table>
+<thead>
+<tr>
+<th>Pi v1.10.0</th>
+<th>自研 <code>agent-core.ts</code></th>
+<th>这次调用的值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L268">提取所有调用 L268</a></td>
+<td>L53–55</td>
+<td><code>calls.length === 1</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L277">检查输出截断 L277</a></td>
+<td>L57–59</td>
+<td>若模型输出被截断，整批工具都不执行</td>
+</tr>
+<tr>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L725">按名找工具 L725</a></td>
+<td>L73</td>
+<td><code>tools.find(...)</code> 找到 <code>search_source</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L736">校验参数 L736</a></td>
+<td>L78</td>
+<td>用 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/utils/validation.ts#L54">validateToolArguments</a> 校验 <code>keyword</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L835">执行本地方法 L835</a></td>
+<td>L83</td>
+<td><code>tool.execute(&quot;call_1&quot;, { keyword: &quot;setStatus&quot; }, signal)</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L933">构造结果 L933</a> 和 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L284">加入上下文 L284</a></td>
+<td>L62–65</td>
+<td><code>toolCallId === &quot;call_1&quot;</code></td>
+</tr>
+</tbody>
+</table>
+<p>从 L83 跳到 <code>src/agent.ts:57</code>。这里的 <code>async execute(_, { keyword })</code> 收到 <code>&quot;setStatus&quot;</code>，从 <code>readTools</code> 保留的授权文件里逐行检索。首个参数写成 <code>_</code>，因为检索算法不需要 ID。循环仍然保留 <code>call.id</code>，稍后要用它给结果配对。</p>
+<h2>6. 为什么会再问一次模型？</h2>
+<p>回到 <code>src/agent-core.ts:62</code>，观察刚加入上下文的消息。这里用示例值替换变量，略去时间戳。</p>
+<pre><code class="language-json">{
+  &quot;role&quot;: &quot;toolResult&quot;,
+  &quot;toolCallId&quot;: &quot;call_1&quot;,
+  &quot;toolName&quot;: &quot;search_source&quot;,
+  &quot;content&quot;: [{ &quot;type&quot;: &quot;text&quot;, &quot;text&quot;: &quot;OrderService.java:87 order.setStatus(PAID);&quot; }],
+  &quot;isError&quot;: false
+}
+</code></pre>
+<p>检索不会设置 <code>terminate</code>。<code>for</code> 结束后，控制流回到 <code>while</code>，再次到达第 41 行。现在看看两次请求之间的区别。</p>
+<table>
+<thead>
+<tr>
+<th>时刻</th>
+<th><code>context.messages</code> 的顺序</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第一次到 L41</td>
+<td><code>system</code> → <code>user</code></td>
+</tr>
+<tr>
+<td>第一次到 L49 并执行完</td>
+<td><code>system</code> → <code>user</code> → <code>assistant(toolCall, call_1)</code></td>
+</tr>
+<tr>
+<td>第二次到 L41</td>
+<td><code>system</code> → <code>user</code> → <code>assistant(toolCall, call_1)</code> → <code>toolResult(call_1)</code></td>
+</tr>
+<tr>
+<td>第二次到 L54</td>
+<td>后面又多了 <code>assistant(第 87 行写入 PAID…)</code>，没有新工具调用，返回</td>
+</tr>
+</tbody>
+</table>
+<p>Pi AI 会把内部的 <code>toolResult</code> 转成协议里的 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/api/openai-completions.ts#L1340">role 为 tool、tool_call_id 为 call_1 的消息</a>。第一次带的授权节选也可能包含有关代码，第二次请求多出的证据是工具实际返回的检索结果。</p>
+<p>假设一条回复要连续搜索 <code>setStatus</code> 和 <code>isPaid</code>。两次的工具名相同，ID 分别为 <code>call_1</code> 和 <code>call_2</code>。两条结果按顺序加入上下文，之后统一请求一次模型。若下一条回复直接给出计划，整次任务共有 <strong>2 次模型请求、2 次本地工具调用</strong>。</p>
+<h2>7. 循环怎样停，权限由谁控制？</h2>
+<table>
+<thead>
+<tr>
+<th>发生的情况</th>
+<th>自研引擎如何处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>工具不存在或参数无效</td>
+<td>在 <code>execute</code> 前拦截，将失败写成 <code>isError: true</code> 的工具结果，模型可以在剩余预算中纠正</td>
+</tr>
+<tr>
+<td>请求读取未授权的路径</td>
+<td><code>read_source</code> 在本地检查文件范围，返回错误，不提供该文件的内容</td>
+</tr>
+<tr>
+<td>输出被截断且含工具调用</td>
+<td>这批调用都返回错误结果，避免执行半截参数</td>
+</tr>
+<tr>
+<td>收到完整回复且没有工具请求</td>
+<td>结束循环。<code>main.ts:191</code> 会核对是否成功读过或检索过文件，未满足条件的首次计划只能保存为问答</td>
+</tr>
+<tr>
+<td>成功执行 <code>submit_changes</code></td>
+<td><code>agent.ts:88–89</code> 保存候选并返回 <code>terminate: true</code>，<code>agent-core.ts:67</code> 立即结束，不执行同批后续调用</td>
+</tr>
+<tr>
+<td>用户按停止、模型失败或请求预算耗尽</td>
+<td>结束该次生成。取消信号还会传给网络请求，已到达服务的内容无法撤回</td>
+</tr>
+</tbody>
+</table>
+<p>只问答的工具列表为空。制定计划提供 <code>list_scope</code>、<code>read_source</code> 和 <code>search_source</code>，生成差异才增加 <code>submit_changes</code>。两个引擎共享这张清单。Pi 路径在 <code>src/pi-engine.ts:11–16</code> 通过 <code>beforeToolCall</code> 和 <code>finishTurn</code> 阻止生成候选后的额外执行。</p>
+<p><strong>候选与写入是两件事。</strong> <code>src/main.ts:186</code> 保存待批候选。你点击批准后，<code>decide</code> 在第 226 行复查，第 241 行请求确认，第 244 行再次核对，第 246 行才调用 <code>applyChanges</code>。模型调用栈里没有批准写入这个工具。</p>
+<h2>8. 在自己的代码里跟一次</h2>
+<p>不调用模型时，直接在 IDEA 按下面的顺序跳行。<code>src/agent-core.ts</code> 里第 83 行确实包含 <code>tool.execute(</code>，可以沿着这个真实例子读。</p>
+<table>
+<thead>
+<tr>
+<th>停下的位置</th>
+<th>观察什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>agent.ts:220</code></td>
+<td><code>args.engine</code> 选中了哪条路径</td>
+</tr>
+<tr>
+<td><code>agent-core.ts:41</code></td>
+<td>第一次和第二次到达时，<code>context.messages.map(m =&gt; m.role)</code> 有什么变化</td>
+</tr>
+<tr>
+<td><code>agent-core.ts:53</code></td>
+<td>完整的 <code>message.content</code> 有没有 <code>toolCall</code>。不要把流式文字当成调用</td>
+</tr>
+<tr>
+<td><code>agent-core.ts:83</code></td>
+<td><code>tool.name</code>、<code>call.id</code> 和校验后的 <code>args</code></td>
+</tr>
+<tr>
+<td><code>agent.ts:57</code></td>
+<td><code>keyword</code> 如何进入已有的检索方法</td>
+</tr>
+<tr>
+<td><code>agent-core.ts:62</code></td>
+<td><code>result.content</code> 返回了什么，<code>call.id</code> 有没有变化</td>
+</tr>
+<tr>
+<td><code>agent-core.ts:54</code></td>
+<td>第二次回答没有新调用时，为什么会执行 <code>return</code></td>
+</tr>
+</tbody>
+</table>
+<p>要从界面看执行记录，先退出旧版，打开 Code Desk 0.3.0。选择这个工程和 <code>src/agent-core.ts</code>，选择 <strong>制定计划 → 自研引擎</strong>，再选一个支持工具调用的模型。只有准备好把所选范围交给该服务时才确认发送，调用可能计费。可以使用这条需求。</p>
+<blockquote>
+<p>请先用 search_source 搜索字面量 tool.execute(，再说明哪个函数校验参数，哪个函数将结果放回上下文。列出相对路径和行号，只做分析，不生成差异。</p>
+</blockquote>
+<p>如果模型搜索一次就作答，展开 <strong>执行记录</strong> 会看到下列顺序。模型也可能继续读文件或发起其他检索。</p>
+<pre><code class="language-text">模型分析 · 第 1 步
+search_source · 检索 1 个已选文件
+模型分析 · 第 2 步 · 上下文含 1 条工具结果
+</code></pre>
+<p>用右栏的 <strong>带入原需求重新规划</strong> 恢复需求和文件，保持同一模型和历史选择不变，仅切到 <strong>Pi 引擎</strong>。这会产生新请求。比较两次的工具名、请求次数、命中行和审批边界，模型的具体措辞不一定相同。有待批候选时，确认开始新一轮会使其失效。</p>
+<p>新会话默认 Pi，引擎选择像模型选择一样按会话暂存，重启后回到 Pi。已经完成的回答和候选各自记录当时使用的引擎。每次发送都会创建新的本轮上下文，切换引擎不会自动附带上一轮的源码和工具结果。</p>
+<p><strong>最后一道自查题</strong>　如果删去第 62 行开始的结果回填，只保留第 83 行的执行，模型还能拿到这次检索的命中行吗？</p>
+<p>不能通过这次工具调用拿到。第 83 行只把检索结果交给本地程序，结果要进入下一次请求才会到达模型。缺少与调用配对的结果还可能导致服务拒绝下一次请求。这是 Agent Core 连接模型和工具的关键职责。</p>
+</main>
+<footer class="meta wrap"><a href="../../">← 教程首页</a><a href="#top">回到开头 ↑</a><a href="../../credits/">源码版本与许可</a></footer></body></html>

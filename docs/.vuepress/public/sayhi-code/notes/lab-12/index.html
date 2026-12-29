@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>实战 12 · 退出 Code Desk，谁来接着做事？ · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css"></head>
+<body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
+<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/12">查看对应动图 ↗</a></nav><div class="check">项目实战 12 · 本文保留当时的版本和旧称 Code Desk。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 12 · 退出 Code Desk，谁来接着做事？</h1>
+<p>上节课的 <a href="../lab-11/">ProjectWatch</a> 会发现新需求。现在换个情景。你让 Agent 在两分钟后清点订单待办，随后退出桌面。过了一分钟，后台也恰好中断。十分钟后你重新启动后台。原任务应该执行零次、一次还是五次？</p>
+<p>先记住本课最重要的区分。<strong>进程可以退出，任务的身份、下次时间和已完成步骤必须留在磁盘上。程序重新启动时，根据已经提交的事实决定下一步。</strong> 如果这是一次性清点，且上次尚未开始，应执行一次。如果是每两分钟一次的状态清点，Code Desk 也只补一次，拿到当前状态。如果上次是一笔可能已经计费的模型请求，本课会先停下来等你核对。</p>
+<p>这份讲义对应本机 Pi 1.10.0（提交 <code>23b38e6</code>）和 Code Desk 0.11.0。我们借鉴 <code>packages/durable</code> 的实现，保留原来的自研 Core 和 Pi 模型通信层，未另外安装 <code>pi-durable</code>。以下时间线用于按源码推演。本课交付做了编译、打包和静态核对，未运行测试、启动后台或使用模型额度。</p>
+<h2>0. 在 IDEA 准备三个入口</h2>
+<ul>
+<li>Pi 是 <code>&lt;教学目录&gt;/pi-1.10.0</code>。这次先展开 <code>packages/durable/src/harness</code>。另一个参照放在 <code>packages/coding-agent/src/core</code>。</li>
+<li>Code Desk 在 Pro 上是 <code>&lt;工程目录&gt;/coding-desk</code>，Air 上是 <code>&lt;工程目录&gt;/coding-desk</code>。按两次 Shift 搜索文件名，⌘L 跳行，⌘B 进入定义。正文里的 <code>src/...:行号</code> 均以本版 Code Desk 为准。</li>
+<li>打开订单任务练习和第十一课到第十二课的逐行改动。只看源码时无需模型连接。</li>
+</ul>
+<p>可以先提出一个问题再读每个文件。</p>
+<table>
+<thead>
+<tr>
+<th>问题</th>
+<th>第一个断点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>父进程退出，为什么子进程还能在？</td>
+<td><code>src/runtime.ts:82</code></td>
+</tr>
+<tr>
+<td>任务还没执行，哪里已经存下了它？</td>
+<td><code>src/runtime-queue.ts:114</code></td>
+</tr>
+<tr>
+<td>两个进程都想工作，怎么决定谁能领取？</td>
+<td><code>src/runtime-queue.ts:150</code></td>
+</tr>
+<tr>
+<td>上次执行到哪一步，重启后如何知道？</td>
+<td><code>src/runtime-queue.ts:169</code></td>
+</tr>
+<tr>
+<td>什么时候要付一次模型请求的代价？</td>
+<td><code>src/agent-core.ts:67</code></td>
+</tr>
+<tr>
+<td>哪个决定让复核从方案继续？</td>
+<td><code>src/runtime-queue.ts:230</code></td>
+</tr>
+</tbody>
+</table>
+<h2>1. 从上一课的退出回调开始</h2>
+<p>打开 <code>src/main.ts:585</code>。第十一课的窗口关闭回调会停止 <code>ProjectWatch</code>，并取消前台正在执行的操作。<code>src/project-watch.ts:83</code> 会解除监听，清理定时器。<code>src/room.ts:47</code> 即使读到上次留下的活动标记，也会撤销那次值守的活动状态。它遵守了“本次客户端运行期间有效”的承诺。</p>
+<p>不能仅删除这几个停止调用。桌面进程结束时，它持有的 <code>setInterval</code>、<code>Set</code>、<code>Promise</code> 和流式请求都会消失。即使拿到了历史群聊，也无法凭聊天记录判断某个远端请求是否已经成功。</p>
+<p>第十二课给用户一个新入口 <strong>后台任务</strong>。你可以只提交任务、只启动进程、只查看状态，或停止进程。旧值守的事件、对话、写入审批和权限不会被迁移到这个队列里。</p>
+<pre><code class="language-text">桌面面板 ──┐                   ┌─ 本机清点 → readTodos
+          ├─ 本机 SQLite ─ 独立进程 ┤
+终端命令 ──┘                   └─ 模型阶段 → runDeskCore → Pi AI
+                ↑                         │
+                └── 时间、进度、结果、下次重试 ─┘
+</code></pre>
+<p>把它映射到熟悉的 Java 服务。桌面和 CLI 类似两个提交入口，SQLite 相当于本机任务表，<code>runRuntime</code> 相当于执行器，<code>runDeskCore</code> 负责单个需要模型的步骤。一个清点步骤可以完全由确定的程序完成。</p>
+<h2>2. 读 Pi，分清会话恢复和任务恢复</h2>
+<h3>2.1 重新打开会话能找回什么</h3>
+<p>先读 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/session-manager.ts#L1805">SessionManager.open</a>，再看 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/session-manager.ts#L1536">buildSessionContext</a>。这里从持久化的会话记录构造有效消息、模型和思考设置。上一次对话谈过什么，可以这样找回来。</p>
+<p>再看 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L4012">AgentSession._prepareRetry</a>。它检查设置，递增尝试数，计算退避。<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L4042">第 4042 行</a> 用一个可中止的 <code>sleep</code> 等待。这个等待属于当前进程。要让“十秒后再试”跨越一次进程退出，还需要保存可恢复的执行状态。</p>
+<h3>2.2 真正适合本课的 Pi 源码</h3>
+<p>打开 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/durable/README.md">pi-durable 的说明</a>。本地这个版本把该包标成实验性。先关注下面几段，不用一下子读完整个调度器。</p>
+<p><strong>第一站，任务怎样进入存储。</strong> <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/durable/src/harness/submissions.ts#L66">submissions.ts 的 submit</a> 会走提交逻辑。再看 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/durable/src/harness/submissions.ts#L221">admitSubmission</a>。如果有 <code>requestId</code>，<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/durable/src/harness/submissions.ts#L231">第 231 行</a> 先查本会话是否已有同一请求。这样，重复送达同一标识可以返回原提交。Code Desk 同一个任务 ID 重复入库也会保留原记录。你手工再点一次新任务会生成新的 ID，即使文字相同也算另一份工作。</p>
+<p><strong>第二站，进程重新打开存储。</strong> <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/durable/src/harness/harness.ts#L610">Harness.open</a> 创建宿主，再调用 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/durable/src/harness/harness.ts#L305">openTasks</a>。跳到 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/durable/src/harness/scheduler.ts#L483">TaskScheduler.open</a>，先看第 496 至 516 行。这里扫描仍存活的任务。可写模式下，<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/durable/src/harness/scheduler.ts#L508">原先 running 的记录</a> 会被转换为待处理状态并累计重启次数。只读模式不会改写另一个进程的执行状态。恢复和允许执行是两个动作。<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/durable/src/harness/scheduler.ts#L529">resume</a> 才会启用调度、唤醒到期任务。</p>
+<p><strong>第三站，为什么能恢复到某个步骤。</strong> 读 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/durable/src/harness/generation.ts#L286">generation.ts 的请求检查点</a>。Pi 持久化当前阶段、尝试次数和请求所需的信息。若恢复时发现请求阶段曾中断，<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/durable/src/harness/generation.ts#L293">第 293 行</a> 会进入 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/durable/src/harness/generation.ts#L570">interrupted</a>。这次中断算一次失败。依策略，它可以保存下一次尝试的时间，也可以结束为未回答。对于具有可恢复句柄的延迟响应，代码还会保留继续轮询需要的信息。</p>
+<p><strong>第四站，定时器由谁负责。</strong> <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/durable/src/harness/scheduler.ts#L1833">scheduler.ts 第 1833 行</a> 根据最近需要唤醒的时点安排计时，或者通知宿主。随后 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/durable/src/harness/scheduler.ts#L1895">wakeDue</a> 检查到期工作。Pi 的 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/durable/src/harness/generation.ts#L892">可重试错误分支</a> 会把 <code>until</code> 与 <code>phase: &quot;retry&quot;</code> 写进检查点并进入 <code>sleeping</code>。把下一次时间存下来，换一个进程也能重建等待。</p>
+<p><strong>第五站，提交边界。</strong> <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/durable/src/storage/sqlite/storage.ts#L161">SQLite 存储的 commit</a> 在事务中处理读写。一批需要共同成立的变更在同一个事务里提交。对照下面我们把“方案保存成功”和“把复核排进队列”放在一起的原因。</p>
+<p>Pi 有通用任务图、子任务和多种存储。Code Desk 这一课只实现单机单执行进程、两类任务和两步模型流程，便于你把一次完整执行读完。对不明确的计费结果，我们采用人工确认后才能重发的策略。</p>
+<h2>3. 第一步，拆开界面和工作进程</h2>
+<h3>3.1 打开 <code>src/runtime.ts:82</code></h3>
+<p>启动使用两个动作。</p>
+<pre><code class="language-ts">const child = spawn(executable, args, { detached: true, stdio: 'ignore', cwd: '/' });
+await once(child, 'spawn');
+child.unref();
+</code></pre>
+<ul>
+<li><code>detached</code> 让后台进程有独立的进程组。这里面向 macOS。</li>
+<li><code>stdio: 'ignore'</code> 让它不依赖父窗口或终端的输入输出管道。</li>
+<li><code>unref()</code> 让父进程可以在子进程仍运行时退出。</li>
+</ul>
+<p>注意第 87 行的检查。操作系统创建了 PID，还不能说明服务已经准备好。启动方会再查看数据库里持有租约的 PID，最多等待约十秒。若后台初始化失败、被另一个进程抢先领取或超时，界面会要求你核对状态。</p>
+<h3>3.2 两种启动方式共享同一份调度代码</h3>
+<table>
+<thead>
+<tr>
+<th>启动方式</th>
+<th>实际运行的入口</th>
+<th>能做的事</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>run-local</code></td>
+<td><code>src/runtime-cli.ts:23</code>，当前终端前台</td>
+<td>纯 Node 清点本机待办</td>
+</tr>
+<tr>
+<td><code>start-local</code></td>
+<td>同一入口派生独立 Node 进程</td>
+<td>退出终端仍能按时清点，不取模型任务</td>
+</tr>
+<tr>
+<td>桌面 <strong>启动后台</strong> 或发布目录 <code>start</code></td>
+<td><code>src/main.ts:593</code>，带 <code>--code-desk-runtime</code> 的独立 Electron 主进程</td>
+<td>本机清点、已授权的方案和复核</td>
+</tr>
+</tbody>
+</table>
+<p>完整模式不创建 <code>BrowserWindow</code>，跳过桌面单实例分支、旧值守和前台工作区恢复。单独的会话数据目录将这个进程与桌面窗口的浏览器缓存隔开。它使用 Electron 的系统凭据能力。纯 Node 模式没有这个依赖，模型任务会留在队列里。</p>
+<p>看 <code>src/runtime.ts:45</code>。两个入口最后都调用 <code>runRuntime</code>。能否执行模型步骤由宿主是否提供 <code>model</code> 决定。CLI 可以在桌面关闭时独立提交本机任务，完整的模型任务由桌面系统确认框授权后才能入队。</p>
+<h3>3.3 三种重启有不同后果</h3>
+<table>
+<thead>
+<tr>
+<th>发生什么</th>
+<th>队列和执行情况</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>退出桌面，重新打开桌面</td>
+<td>已启动的后台继续工作，原来的进程 PID 可以不变。桌面重新查询数据库。</td>
+</tr>
+<tr>
+<td>停止后台，再启动后台</td>
+<td>原工作进程释放租约，新进程重新领取可恢复步骤，任务 ID 不变。</td>
+</tr>
+<tr>
+<td>进程崩溃、退出系统或电脑重启</td>
+<td>SQLite 保留已提交的状态。要再次启动后台，旧租约可能还需等待最多约 15 秒。没有注册系统服务。</td>
+</tr>
+</tbody>
+</table>
+<p>如果你以后接入系统进程管理器，可以让它负责把退出的进程再次启动。仍然需要队列决定哪些步骤可以重做。本版不修改系统登录项，也不会在打开桌面时静默恢复一批可计费任务。</p>
+<h2>4. 第二步，先持久化再领取</h2>
+<h3>4.1 SQLite 里有什么</h3>
+<p>打开 <code>src/runtime-queue.ts:49</code>。队列在本机用户目录的 <code>&lt;应用数据目录&gt;/runtime/queue.sqlite</code>。同目录可能有 SQLite 日志文件。已配置 WAL、完整同步和锁等待。队列和第十一课的 <code>rooms.json</code> 分开。</p>
+<table>
+<thead>
+<tr>
+<th>表</th>
+<th>核心字段</th>
+<th>你应该关注的含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>jobs</code></td>
+<td><code>id</code>、<code>kind</code>、<code>status</code>、<code>nextAt</code>、<code>updatedAt</code></td>
+<td>索引和查询需要的调度字段</td>
+</tr>
+<tr>
+<td><code>jobs.data</code></td>
+<td>一段 JSON，包含项目、输入、<code>draft</code>、<code>result</code>、次数、许可及最近记录</td>
+<td>它是 jobs 表里的列。取出后可以重新构建一项工作。</td>
+</tr>
+<tr>
+<td><code>worker</code></td>
+<td><code>slot</code>、<code>owner</code>、<code>pid</code>、<code>mode</code>、<code>heartbeat</code>、<code>stopping</code></td>
+<td>一张只能有一个执行进程登记的表</td>
+</tr>
+</tbody>
+</table>
+<p>每个任务还保留三个容易混淆的计数。<code>attempts</code> 是当前阶段已被领取的次数，<code>requests</code> 是整项任务已预留的模型请求数，<code>runs</code> 是完整工作已成功完成的次数。一份草稿刚刚保存时，可以同时出现 <code>attempts = 0</code>、<code>requests = 1</code>、<code>runs = 0</code>，因为第一步已经结束，第二步还没领取。</p>
+<h3>4.2 顺着一次入队读源码</h3>
+<ol>
+<li>桌面的 <code>src/runtime-dialog.tsx:48</code> 组装任务，<code>src/preload.cts</code> 只暴露定义好的 IPC 接口。</li>
+<li><code>src/main.ts:834</code> 根据当前项目 ID 取本机已有的真实路径，区分本机清点与模型方案，展示相应确认框。</li>
+<li><code>src/runtime-queue.ts:14</code> 为工作生成 UUID，把指定时间转换成毫秒，下次执行时间初始等于首次时间。过去的时间按尽快处理。</li>
+<li><code>src/runtime-queue.ts:114</code> 进入事务，按 ID 查重，保存 <code>queued</code> 及输入。即使当前没有后台进程，到这里这份工作也已经存在。</li>
+<li><code>src/runtime-queue.ts:102</code> 从数据库投影成面板状态。它会剔除系统保护的许可。桌面和 CLI 能看到同一个任务 ID。</li>
+</ol>
+<h3>4.3 为什么只能有一个后台领取</h3>
+<p>把两个终端想成同时点击“启动”的两位操作者。若各自先查“没有人运行”，几毫秒后各自再写“我已启动”，就可能两边都以为自己赢了。</p>
+<p>看 <code>src/runtime-queue.ts:72</code>。<code>BEGIN IMMEDIATE</code> 把检查和修改放进同一段写事务。<code>src/runtime-queue.ts:150</code> 的 <code>acquire</code> 尝试登记本次进程生成的随机 <code>owner</code>。已有新鲜心跳就拒绝，旧租约过期才能接管。接管和恢复一起提交。PID 用于人看，程序还要比较每次启动都不同的 <code>owner</code>。</p>
+<p><code>src/runtime-queue.ts:161</code> 检查续约，正常情况下按需更新心跳。<code>src/runtime.ts:53</code> 在长请求期间每两秒查看停止标志和任务取消状态。心跳记录的写入间隔至少约五秒，租约窗口是十五秒。电脑刚从休眠醒来时，只要登记的仍是自己，就能续约。如果已经被新进程接管，原进程的结果不再有写入资格。<code>src/runtime-queue.ts:185</code> 释放时也比较身份，旧进程无法删除继任者的登记。</p>
+<p><strong>不要把模型调用包进这段数据库事务。</strong> 领取时只改状态，提交后才去读文件或请求模型。拿到结果后重新开启一个短事务，核对归属再写入。这样执行期间，桌面仍能提交、取消和查看任务。</p>
+<h2>5. 第三步，定时与重试用同一个时间字段</h2>
+<p>看 <code>src/runtime.ts:63</code> 的循环。没有到期工作时，代码等待约 1.5 秒再检查。这个等待只控制空闲检查频率。真正的“哪天、几点、该谁执行”来自 <code>src/runtime-queue.ts:193</code> 的查询。下面是核心查询。</p>
+<pre><code class="language-sql">SELECT * FROM jobs
+WHERE status IN ('queued','retry')
+  AND nextAt &lt;= ?
+  AND (? = 'full' OR kind = 'scan')
+ORDER BY nextAt, rowid
+LIMIT 1
+</code></pre>
+<p>第一个参数是当前毫秒数，第二个参数是进程模式。符合条件的工作按到期时间排序，同一时刻按入表顺序取。领取后把这一项标为 <code>running</code>，阶段次数加一，再提交事务。当前版本串行执行。模型正在响应时，别的到期任务要等当前阶段结束。等待未来重试的任务则不会阻塞执行槽位。</p>
+<h3>5.1 周期任务为什么要记录首次时间</h3>
+<p>假设每五分钟清点一次，最初预约 09:00。09:02 合上笔记本，09:23 打开。此时错过了 09:05、09:10、09:15 和 09:20。</p>
+<p>我们只清点一次当前文件。<code>src/runtime-queue.ts:249</code> 从最初的 09:00 推导下一次 09:25。这样不补四遍相同的当前状态，也不会因为从 09:23 开始重新计时而每轮漂移。适用于读取“现在有哪些待办”。如果业务要求逐笔处理历史事件，则需要保存每一条独立事件，不能把它们合并成一次状态清点。</p>
+<h3>5.2 重试为什么不会阻塞其他任务</h3>
+<p>在 <code>src/runtime.ts:16</code>，若暂时没有 <code>TASKS.md</code>，会产生一个可重试的错误。<code>src/runtime-queue.ts:260</code> 把状态和 <code>nextAt</code> 同时写回。</p>
+<table>
+<thead>
+<tr>
+<th>时刻</th>
+<th>发生的事</th>
+<th>队列如何变化</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>09:00:00</td>
+<td>A 第一次找不到文件</td>
+<td><code>attempts = 1</code>，预约 09:00:10</td>
+</tr>
+<tr>
+<td>09:00:03</td>
+<td>B 到期</td>
+<td>B 可以先执行</td>
+</tr>
+<tr>
+<td>09:00:10</td>
+<td>A 第二次仍未找到文件</td>
+<td><code>attempts = 2</code>，预约 09:00:30</td>
+</tr>
+<tr>
+<td>09:00:14</td>
+<td>后台退出</td>
+<td>下一次时间、次数仍在 SQLite</td>
+</tr>
+<tr>
+<td>09:00:25</td>
+<td>后台重新启动</td>
+<td>A 还没到期，保留原时间</td>
+</tr>
+<tr>
+<td>09:00:30</td>
+<td>A 第三次领取</td>
+<td>文件已到就成功，否则结束为失败</td>
+</tr>
+</tbody>
+</table>
+<p>若进程到 09:00:40 才重新启动，可立即领取已过期的 A。实际时间还要考虑空闲检查间隔和前一个步骤耗时。</p>
+<p>模型请求只对明确的 HTTP 429、503 自动退避。Pi <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/utils/provider-retry.ts#L130">provider-retry.ts 第 130 行</a> 将响应状态通知上层。Code Desk 在 <code>src/agent.ts:290</code> 设置 SDK 重试次数为 0，由持久队列统一计算。连接失效、系统保护不可用、敏感内容或其他不可重试的输入问题需要人处理。对没有确定结果的请求，下一节会看到单独的状态。</p>
+<h2>6. 第四步，真正进入自己的 Agent Core</h2>
+<p>本课有意把需要模型的任务做小。假设你输入“订单列表只展示可取消提示，待支付时显示，已支付时隐藏。给出最小改动和验收建议”。我们要求两个角色依次处理它。</p>
+<pre><code class="language-text">第一次领取 → 规划者 → 请求一次 → 保存 draft 且重新排队
+第二次领取 → 复核者 → 请求一次 → 保存 result 且结束
+</code></pre>
+<p>同一个任务 ID 对应两次独立的 Core 调用。复核者有自己的系统指令和新上下文，使用同一模型，会收到原需求及第一份方案。它不会拿到模型的私有推理，也不能读取项目文件。两个角色可能同时遗漏真实业务限制，最后仍需人核对。</p>
+<h3>6.1 任务能跨进程，授权也要有边界</h3>
+<p><code>src/runtime-agent.ts:25</code> 检查已保存的模型、连接和需求，拒绝仅存在于当前桌面内存中的密钥。确认框展示接收方、需求、额度、截止时间和退出桌面后仍可继续的含义。每份许可最长 24 小时，允许这一项任务的两个步骤及受限重试。模型任务不能配置成无限重复。</p>
+<p><code>src/runtime-agent.ts:12</code> 把任务身份、项目 ID、需求、当前方案、模型、截止时间、连接版本和请求限制绑定起来，使用 Electron <code>safeStorage</code> 保护许可。数据库中保存这条许可，不保存 API Key。执行前按 <code>src/runtime-agent.ts:53</code> 重新核对许可与连接，取用系统保存的凭据。首份方案写入前会为复核阶段重新绑定这份方案。删除、修改连接或替换需求以后，旧许可不能直接继续使用。</p>
+<p><strong>数据边界。</strong> 保护许可不会自动保护任务正文。SQLite 在本机用户权限下保存项目路径、未完成标题、需求、方案、结果与最近 12 条状态记录，没有给这些正文做额外加密。不要把它加入源码同步。<code>status</code> 仅列任务摘要，<code>show</code> 会在终端输出记录，展示时注意脱敏。</p>
+<h3>6.2 调度器怎样调用 Core</h3>
+<p>看 <code>src/runtime.ts:25</code> 的 <code>runStep</code>。纯本机任务走 <code>readTodos</code>。模型任务交给 <code>runModelStep</code>，同时传入两种能力，分别用于占用一次请求和判断当前是否仍然有效。</p>
+<p>在 <code>src/runtime-agent.ts:91</code> 看到我们自己的 <code>runDeskCore</code>。核心选项如下，省略了记录输出的回调和其他参数。</p>
+<pre><code class="language-ts">tools: [],
+reserveRequest: async () =&gt; reserve(),
+</code></pre>
+<p>每阶段设置 <code>requestLimit: 1</code>，不用读写或执行命令的工具。<code>src/agent-core.ts:67</code> 在调用模型前等待 <code>reserveRequest</code>。这里复用第十一课的扩展点，把内存中的次数控制替换为 <code>src/runtime-queue.ts:219</code> 的 SQLite 事务。</p>
+<ol>
+<li>核对当前执行进程、任务状态、截止时间和剩余额度。</li>
+<li>将 <code>requests</code> 加一，并把状态从 <code>running</code> 改成 <code>sending</code>。提交。</li>
+<li>回到 <code>src/agent-core.ts:71</code> 启动模型流。若是 Kun 网关，会沿用已有的上游核对。<code>src/agent.ts:265</code> 在真正发给服务前调用 <code>src/runtime-agent.ts:83</code> 的最后检查，防止等待网关期间被取消或连接发生变化。</li>
+<li>单次输出上限 2048 Token，只接受完整、非空、未命中敏感信息拦截的文本。没有通过这些检查，不能记成已交付。</li>
+</ol>
+<p>请注意 <code>sending</code> 表示客户端已为可能发生的请求预留额度。写完这行时，网络包也许还没发出。选择先记账可以防止进程反复崩溃后，每次重启都重新获得完整预算。代价是少数请求虽然没发出，仍然要保守地占用一次。</p>
+<h3>6.3 检查点具体存在哪里</h3>
+<p>看 <code>src/runtime-queue.ts:230</code> 的 <code>finish</code>。第一次保存时，<code>draft</code> 从空变成已有文字，同时保存复核许可，清零新阶段的尝试数，设为到期并将状态改回 <code>queued</code>。这些更新在同一笔事务中提交。</p>
+<p>第二次领取时，<code>src/runtime-agent.ts</code> 根据 <code>job.draft</code> 选择复核提示，构建全新的上下文。复核完成才更新 <code>result</code>、<code>runs</code> 和 <code>done</code>。首次请求用过的次数继续保留。</p>
+<p>如果把“存方案”和“排复核”拆成两次独立写入，进程可能在中间退出，得到一份永远没有后续的方案。在这里，两件事必须同时成立。</p>
+<h2>7. 第五步，在五个位置想象进程被中断</h2>
+<p>不要用真实的付费请求来故意制造崩溃。打开 <code>src/runtime-queue.ts:169</code>，先自己判断每行的处理方式，再对照答案。</p>
+<table>
+<thead>
+<tr>
+<th>离开程序前最后一份已提交状态</th>
+<th>新进程应该怎么做</th>
+<th>为什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>queued</code>，执行时间还没到</td>
+<td>原样保留，等下一次到期检查</td>
+<td>保存的是绝对时间，重启不会让任务提前开始</td>
+</tr>
+<tr>
+<td><code>running</code>，还没预留请求</td>
+<td>仍有尝试次数时重新排队</td>
+<td>本机只读步骤可以重复，模型步骤尚未进入可能外发阶段</td>
+</tr>
+<tr>
+<td><code>sending</code>，结果还没可靠保存</td>
+<td>转成 <code>uncertain</code>，停在“结果待核对”</td>
+<td>无法只靠本机记录判断服务是否已处理</td>
+</tr>
+<tr>
+<td><code>queued</code> 且 <code>draft</code> 已保存</td>
+<td>有效许可范围内继续复核</td>
+<td>原方案和复核安排是同时提交的</td>
+</tr>
+<tr>
+<td><code>retry</code></td>
+<td>保留已有退避时间和次数</td>
+<td>重启不会重置重试预算</td>
+</tr>
+</tbody>
+</table>
+<p><code>done</code>、<code>failed</code>、<code>cancelled</code> 和 <code>uncertain</code> 都不参与到期领取。旧进程仍存活但已丢失租约时，它提交的结果会被拒绝。完整进程在领取时还会检查授权是否过期。纯 Node 进程会把模型工作留给有权限的宿主。</p>
+<h3>7.1 一个无法从本机独自回答的问题</h3>
+<p>设想以下时序。</p>
+<pre><code class="language-text">10:00:00  本机已提交 sending，请求计数为 1
+10:00:01  服务收到了模型请求
+10:00:04  服务生成完答案
+10:00:05  本机在保存答案前崩溃
+10:01:00  新进程读取 SQLite，只能看到 sending
+</code></pre>
+<p>另一个可能是 10:00:00 写完 <code>sending</code> 就断电。对于本机，这两种情况拥有相同的最后记录。SQLite 能保证一笔本机事务的提交边界，不能单独保证远端服务恰好执行一次。</p>
+<p>这里给人的选择是先查模型服务记录，再点 <strong>核对后继续</strong> 或 <strong>取消任务</strong>。<code>src/runtime-queue.ts:131</code> 保留原阶段、已占用次数和授权截止时间。达到阶段或请求上限后，不能用继续按钮刷新额度。已经发出的请求也无法靠取消撤回。</p>
+<p>假如将来给订单 Agent 增加真实的取消订单、退款或发消息能力，应先在业务端设计稳定操作编号与结果查询。外部操作和模型建议要分开授权。本课的 Worker 既没有这些工具，也不会把旧的桌面写入批准搬到后台。</p>
+<h3>7.2 一次额度演算</h3>
+<p>假设规划第一次收到 HTTP 429，重试成功，然后复核遇到 HTTP 503。</p>
+<table>
+<thead>
+<tr>
+<th>动作</th>
+<th>当前阶段已尝试</th>
+<th>整项模型请求已预留</th>
+<th>下一步</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>规划收到 429</td>
+<td>1</td>
+<td>1</td>
+<td>等 10 秒</td>
+</tr>
+<tr>
+<td>规划成功，保存检查点</td>
+<td>复核开始前回到 0</td>
+<td>2</td>
+<td>排复核</td>
+</tr>
+<tr>
+<td>复核收到 503</td>
+<td>1</td>
+<td>3</td>
+<td>若许可仍有效，等 10 秒</td>
+</tr>
+<tr>
+<td>复核再次调用</td>
+<td>2</td>
+<td>4</td>
+<td>完整成功才结束，不能再自动追加第五次</td>
+</tr>
+</tbody>
+</table>
+<p>每阶段最多三次尝试，两阶段合计最多四次模型请求。两条上限同时生效。它约束客户端的发起次数，金额取决于实际用量与服务商。它也没有替代第十一课的群聊预算或桌面其他请求的授权。</p>
+<h2>8. 课后动手</h2>
+<p>跟着订单任务练习操作。建议按这个顺序观察。</p>
+<ol>
+<li><strong>只入队。</strong> 不开后台，提交一次清点。用 <code>status</code> 确认有任务 ID，暂时没有服务 PID。</li>
+<li><strong>只开 Node。</strong> 启动 <code>start-local</code>，比较上一步的 ID。<code>show</code> 里能看见清点结果，而模型请求数保持为 0。</li>
+<li><strong>跨重启。</strong> 提交两分钟后才执行的清点，停止自己的练习后台，到期后再次启动。核对同一 ID 的 <code>runs</code> 和 <code>history</code>。只重启桌面无法演示这一点。</li>
+<li><strong>看退避。</strong> 对缺少文件的练习子目录发起清点，第一次失败后补上清单。观察新的 <code>nextAt</code>，同时提交另一项到期工作。</li>
+<li><strong>可选的真实模型练习。</strong> 先停止纯 Node 模式，再单独授权一份模型方案并启动完整后台。对比“已保存的方案”“复核意见”“执行记录”。没有模型权限时，前四步就足够学会队列的核心机制。</li>
+</ol>
+<p>如果要在 IDEA 里断点跟读，优先把 <code>dist/runtime-cli.js</code> 作为 Node.js 入口，参数填 <code>run-local</code>，先在源码目录完成编译。IDEA 的 TypeScript 源码断点需要对应的 source map。默认构建没有打开 source map，可先在编译后的 <code>dist/runtime.js</code> 下断点，或用 <code>node_modules/.bin/tsc --project tsconfig.json --sourceMap</code> 临时生成映射。断点停留太久可能让租约过期，调试时不要再启动第二个后台。</p>
+<p>读完这一课，你应该能用一句话区分三个对象。<strong>Agent Core 负责执行一个模型步骤，Runtime 决定何时、由谁、从哪个检查点执行，桌面和命令行负责提交工作与核对结果。</strong></p>
+</main>
+<footer class="meta wrap"><a href="../../">← 教程首页</a><a href="#top">回到开头 ↑</a><a href="../../credits/">源码版本与许可</a></footer></body></html>

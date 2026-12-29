@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>实战 6 · Agent 是怎样记住一条业务规则的？ · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css"></head>
+<body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
+<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/06">查看对应动图 ↗</a></nav><div class="check">项目实战 06 · 本文保留当时的版本和旧称 Code Desk。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 6 · Agent 是怎样记住一条业务规则的？</h1>
+<p>从<a href="../lab-05/">第五课</a>继续。假设昨天你说过「请记住，订单金额以分存储。」今天你在同一个项目里开了新会话，问「订单金额单位是多少？」希望 Agent 有依据地回答，又不想带上昨天的整段聊天。</p>
+<p>先想一个反例。今天如果你问「订单列表按钮怎么改颜色？」，两个问题都提到了订单，此时这条记忆还值得发吗？</p>
+<p>本课用这两个问题贯穿源码。金额单位只用作教学示例。对应 <strong>Code Desk 0.5.0</strong> 和 <strong>Pi v1.10.0</strong>。本课使用本机规则和稀疏词项向量，没有增加模型请求或外部服务。记忆随提示词发送后，仍会计入模型输入。</p>
+<h2>0. 先在 IDEA 开两个窗口</h2>
+<ul>
+<li>Pi 源码位于 <code>&lt;教学目录&gt;/pi-1.10.0</code>。先打开 <code>packages/coding-agent/examples/extensions/plan-mode/index.ts</code>。</li>
+<li>Code Desk 在 Pro 上位于 <code>&lt;工程目录&gt;/coding-desk</code>，在 Air 上位于 <code>&lt;工程目录&gt;/coding-desk</code>。先打开 <code>src/agent-core.ts</code> 和新加的 <code>src/memory.ts</code>。双击 Shift 搜文件，按 ⌘ L 跳行。</li>
+<li>只想先操作时直接看第 7 节。工程里的 <code>README.md</code> 末尾也有可以点击的 Code Desk 源码链接。</li>
+</ul>
+<p>第四课的循环现在在 <code>src/agent-core.ts:46</code>，第五课的工具预算检查在第 49 行，第 52 行请求模型。记忆的入口在文件末尾的第 109 行。为什么入口写在循环外面？先看 Pi 怎么区分保存和注入。</p>
+<h2>1. 在 Pi 里看清三个时机</h2>
+<h3>1.1 把信息留在本机</h3>
+<p>从 Pi 的计划模式扩展示例开始。它管理的是任务清单，可以借它观察状态如何保存、恢复和进入模型请求。</p>
+<ol>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/plan-mode/index.ts#L298">从计划正文提取待办项</a>。这里输入是助手生成的计划，适合提取本次任务步骤。Code Desk 的长期业务约定取自用户原话，避免把助手的猜测当成事实。</li>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/plan-mode/index.ts#L120">persistState</a> 用 <code>pi.appendEntry(&quot;plan-mode&quot;, ...)</code> 留下开关、待办项、工具状态。</li>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L3650">扩展 API 实现</a> 调用 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/session-manager.ts#L1329">appendCustomEntry</a>，把数据追加到当前会话树。</li>
+<li>对照 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/session-manager.ts#L125">CustomEntry</a> 和 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/session-manager.ts#L151">CustomMessageEntry</a>。前者存扩展状态。后者能参与上下文构建。<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/session-manager.ts#L453">重建代码</a> 会把 <code>custom_message</code> 还原为消息。</li>
+</ol>
+<p>由此可以解释一个常见问题。昨天明明保存了记录，今天模型为什么不知道？保存解决持久化，模型能看到什么取决于今天实际构造的请求。Pi 示例按会话存，Code Desk 为跨会话复用设计了独立的按范围分组的笔记文件。</p>
+<h3>1.2 在合适的请求里带上信息</h3>
+<p>再看同一示例中的 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/plan-mode/index.ts#L207">before_agent_start</a>。先检查消息是否由用户发起，再按是否处于计划模式返回一条自定义消息。进入源码继续跟踪。</p>
+<ul>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L2066">AgentSession._prepareRun</a> 会调用扩展运行器。<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/extensions/runner.ts#L1440">emitBeforeAgentStart</a> 汇集扩展返回值。<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L2093">消息组装</a> 把返回的消息加入本轮。</li>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L399">低层模型请求</a> 先做 <code>transformContext</code>，再做 <code>convertToLlm</code>。<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/sdk.ts#L428">SDK</a> 把前者连到 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/extensions/runner.ts#L1318">emitContext</a>。计划模式退出后，示例在 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/plan-mode/index.ts#L181">context 处理器</a> 过滤过期提示。</li>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/messages.ts#L171">convertToLlm 的 custom 分支</a> 将内容转成用户角色消息。界面是否显示由另一个字段控制。看到 <code>display: false</code> 时，仍要沿发送链路检查数据会不会发出去。</li>
+</ul>
+<h3>1.3 在任务真正结束后再写长期状态</h3>
+<p>看 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L329">agent_end</a>、<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/extensions/types.ts#L1081">agent_settled 的定义</a> 和 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/notify.ts#L52">通知示例</a>。低层运行结束之后，上层还可能重试、压缩或处理排队消息。<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L1172">最终事件</a> 会带上是否中止，业务代码还应自行确认结果成功。</p>
+<p>这里借鉴的是 Pi 的生命周期和数据分层。Code Desk 的 Pi 引擎使用 <code>pi-agent-core</code>，没有启动这套完整的扩展系统。下面的事实提取、冲突判断、排序和跨会话记忆库都在自研路径里实现。</p>
+<h2>2. 在 Code Desk 找到读写两条路径</h2>
+<p>先读 <code>src/agent-core.ts:109</code> 的 <code>selectMemories</code>。只看这两行就能定位本课的两个核心问题。</p>
+<pre><code class="language-ts">const candidates = extractMemories(request, notes);
+const matches = rankMemories(request, notes, candidates);
+</code></pre>
+<ul>
+<li><code>candidates</code> 回答「这次用户说了什么，以后值得记住？」候选可以是新事实，也可以跟旧记录重复、冲突。</li>
+<li><code>matches</code> 回答「本机已经知道的内容里，哪些对这次问题有帮助？」旧条目即便很相关，也可能因本次更正、手动排除或容量不足而不被带入。</li>
+</ul>
+<p>完整顺序如下。预览只走上半段。</p>
+<pre><code class="language-text">当前输入 + 当前范围内已保存的笔记
+  → preparePrompt → selectMemories → planContext
+  → 检查预算、接收方、是否需确认
+  → runDeskCore → stream → 工具调用 → 继续请求或结束
+  → 完成并保存本轮回答
+  → 开启自动保存时，只写入用户明确要求记住的新条目
+</code></pre>
+<p>预览入口在 <code>src/main.ts:439</code>，正式发送在 <code>src/main.ts:147</code>。两边都调用 <code>src/agent.ts:128</code>。对话框关闭后你还可以修改草稿，因此发送时会按当下的数据重新选取，发送确认里的结果最接近实际请求。</p>
+<p>第一个问题是<strong>范围</strong>。<code>src/store.ts:117</code> 从当前会话找项目 ID。同项目多会话共享一个区域，没有项目的普通会话共享 <code>personal</code> 区域。先取这个区域的笔记再排名。另一项目的内容连统计词频的机会都没有。</p>
+<p>第二个问题是<strong>来源</strong>。提取函数只接收当前用户输入和本范围已有笔记。后者仅用于比对。系统提示、历史、文件、模型回答和工具结果没有进入待提取文本。空白输入时，预览可以回看上次自研引擎普通提问的候选，产生的候选不会拿来查询或保存为新任务的记忆。</p>
+<h2>3. 从用户输入自动提取记忆</h2>
+<p>打开 <code>src/memory.ts:42</code> 的 <code>extractMemories</code>。读代码时，先让它处理这段输入。</p>
+<blockquote>
+<p>请记住，订单金额以分存储。帮我看看退款展示有没有问题？</p>
+</blockquote>
+<p>程序按换行、中文句号和分号拆出短句，识别「请记住」等明确标记，去掉引导语。后半句属于疑问句，不作为候选。一个空的学习项目会得到下面的结构。</p>
+<pre><code class="language-ts">{ text: '订单金额以分存储', explicit: true, kind: 'new' }
+</code></pre>
+<p>换成「订单金额以分存储。」时，识别出的事实相同，<code>explicit</code> 变为 <code>false</code>。你仍可点 <strong>保存此条</strong>，即使启用了自动保存，它也不会自动写入。</p>
+<p>规则会跳过代码围栏、常见引用、疑问句、部分假设和临时指令、明显的凭据内容。候选长度为 2 到 240 个字符，手写笔记最多 1,200 个字符。长度按 JavaScript 字符串计。把多项长期约定分行写，每行只放一件事。打算自动保存的每一项都应明确写「请记住」。</p>
+<p><strong>为什么不用模型读完整聊天后总结？</strong> 先把来源、判断结果和费用做得容易检查。规则提取在本机运行，你可以追溯每条记忆到底来自哪句话。遇到否定、嵌套引用、长段落或没有固定表达的经验时可能漏掉或误判。想保留助手分析出的结论，可以手动摘取回答、核对后再保存。</p>
+<h2>4. 重复、冲突和更正</h2>
+<h3>4.1 同一个意思，换个写法</h3>
+<p>看 <code>src/memory.ts:5–38</code>。先做 Unicode NFKC 规范化，处理首尾和连续空白、句末标点。再尝试找出一个可比较的主题和值。大部分日常项目都可以直接写 <code>主题=值</code>。也支持少量常见自然语言表达。</p>
+<pre><code class="language-text">订单金额以分存储   → 主题「订单金额单位」  值「分」
+订单金额单位=分    → 主题「订单金额单位」  值「分」
+订单金额单位=元    → 主题「订单金额单位」  值「元」
+退款金额单位=元    → 主题「退款金额单位」  值「元」
+</code></pre>
+<p>这里的主题和值是临时计算结果。磁盘保存你认可的原文，便于阅读和复核。没有识别出主题的自由笔记只做规范化文本去重。仅凭「两个句子很像」就合并，会把差一个字但业务含义完全相反的规则混到一起。</p>
+<h3>4.2 对比后该做什么</h3>
+<p>假设库里已有「订单金额以分存储」。</p>
+<table>
+<thead>
+<tr>
+<th>新输入</th>
+<th>结果</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>订单金额单位=分</td>
+<td><code>duplicate</code></td>
+<td>指向已有记录，跳过重复写入</td>
+</tr>
+<tr>
+<td>订单金额单位=元</td>
+<td><code>conflict</code></td>
+<td>标出原文，本次跳过旧规则的自动注入。确认替换后新值才生效</td>
+</tr>
+<tr>
+<td>订单金额单位=分。订单金额单位=元。</td>
+<td><code>ambiguous</code></td>
+<td>同一需求出现两个值，均不自动写入</td>
+</tr>
+<tr>
+<td>退款金额单位=元</td>
+<td><code>new</code></td>
+<td>主题独立，允许作为新记忆保存</td>
+</tr>
+</tbody>
+</table>
+<p>去重有两层。同一段输入里相同的候选先合并，再和现有笔记比对。写盘之前还会再次核对本机状态。手动保存经过 <code>src/main.ts:459</code>，遇到识别出的同主题冲突时，应用会列出新旧内容。取消保留原记录，确认替换则生成新 ID。用旧 ID 勾选过的原文无法授权新写入的版本。</p>
+<p>若选择保留旧规则，它在后续问题中依然有效。只在当前输入与旧规则明显冲突时跳过自动带入。手动勾选仍可以把旧说法带给模型做对照。想同时表达不同条件，应写成具体的不同主题，如「订单入库金额单位=分」和「订单展示金额单位=元」。</p>
+<h3>4.3 什么时候写入？</h3>
+<p>手动点 <strong>保存此条</strong> 或 <strong>保存到本机</strong> 会立即持久化，即使之后返回或取消发送也保留。自动保存需要先打开 <strong>自动保存明确要求记住的新内容</strong>，再点 <strong>应用到本轮</strong>。</p>
+<p><code>src/main.ts:221–240</code> 在用户新发起的问答或计划完成并调用 <code>store.touch(session)</code> 后，才进入自动处理。<code>src/store.ts:145</code> 的 <code>rememberExplicit</code> 只接纳 <code>explicit &amp;&amp; kind === 'new'</code>，复核后批量保存。取消、失败、在线修订、生成候选差异和 Pi 路径均不会自动写入。记忆保存失败会独立提示，已完成的回答仍然保留。</p>
+<p>保存位置是 <code>&lt;应用数据目录&gt;/memories.json</code>。自动保存的条目带来源轮次 ID，手动编辑生成新版本。文件用本机明文 JSON 保存，写入临时文件时权限为 <code>0600</code>，随后替换目标文件。文件不在源码同步目录里。不要将密码、密钥或敏感个人信息写进笔记。</p>
+<h2>5. 手算一次相关性检索</h2>
+<p>打开 <code>src/memory.ts:88</code> 和第 102 行。记忆库很小，每次在当前范围内建立词项集合即可。文本用中文相邻双字、英文词和拆开的驼峰标识符表示。每个词在一个文本中只计一次。这种向量的每一维都能回到具体的词。</p>
+<p>先假设整个范围里只有一条原文「订单金额以分存储」。识别出来的主题是「订单金额单位」。检索时把主题补在原文后面，以便「单位」也能被搜到。</p>
+<pre><code class="language-text">原文双字     订单  单金  金额  额以  以分  分存  存储
+主题新增     额单  单位
+合计         9 个不同的词项
+
+当前问题     订单金额单位是多少？
+问题双字     订单  单金  金额  额单  单位  位是  是多  多少
+落在词表内   订单  单金  金额  额单  单位
+</code></pre>
+<p>「单金」「额单」这样的片段来自滑动的两个字。它们帮助匹配连续文本，本身未必是有意义的中文词。</p>
+<p>把笔记数量记作 N，包含某个词的笔记数量记作 df。查询词在当前记忆库的权重是 <code>1 + ln((N + 1) / (df + 1))</code>。不在词表中的查询词被忽略。文档向量只记录词是否存在，查询向量使用上述权重。在多条笔记中普遍存在的词，权重相对较低。</p>
+<p>本例只有一条记忆，5 个命中词权重都是 1。点积为 5，查询向量长度是 √5，笔记向量长度是 √9。</p>
+<pre><code class="language-text">余弦相似度 = 5 ÷ (√5 × √9) ≈ 0.74536
+界面保留两位小数，显示 0.75
+</code></pre>
+<p>这只是按源码推算的教学值。库里有其他内容、笔记写法变化，分数都可能变。界面最多显示 4 个命中词，参与计算的是全部命中词。0.75 不表示规则有 75% 的概率正确。</p>
+<p>再看问题「订单列表按钮怎么改颜色？」。两边都有多个词项且只命中一个中文双字「订单」时，代码跳过这个弱匹配。其余结果低于 0.20 也会被过滤，剩下的按相似度从高到低排列。</p>
+<p><strong>重要限制</strong>　这是词项匹配。用户只说「价格口径」时，系统未必会找到「订单金额单位」。相似度阈值属于当前版本的工程选择。需要更强的同义检索时，可以在这个位置替换排序方法，仍然复用范围、授权和 Token 预算。</p>
+<h2>6. 排名第一的笔记一定会发出去吗？</h2>
+<p>看 <code>src/context.ts:92–109</code>。自动带入要满足下列条件。</p>
+<ol>
+<li><strong>范围和内容合法。</strong> 只有当前项目或普通会话区域的笔记参与。发送前再次检查实际带入的文本是否含明显凭据和当前连接密钥。</li>
+<li><strong>允许自动带入。</strong> 默认关闭。相关内容可以只在本机排序和展示。手动已选的不再自动加一次，本轮排除的也不带入。</li>
+<li><strong>当前问题没有给出相同或不同的已识别事实。</strong> 更正旧规则时，不能因为文本高度相似就自动把旧值再送回来。旧笔记中若同一个识别主题已有多条记录，也先跳过自动选择，留给用户核对。</li>
+<li><strong>剩余空间足够。</strong> 先准备系统说明、当前需求、工具定义、文件节选、手动记忆及第五课整理后的历史。每尝试增加一条自动记忆，都重新估算完整输入。最多 3 条，预计增量合计最多 512 Token，且总输入不能超过本轮预算。过长的整条跳过，继续尝试下一条。这个上限只约束自动部分，手动项仍受总窗口限制。</li>
+<li><strong>用户确认。</strong> <code>src/main.ts:150</code> 根据最终带入条数判断是否需要确认。即使手动勾选为零，自动带入了一条也需要确认。没有实际命中且符合纯文字直发条件时不会为记忆弹窗。</li>
+</ol>
+<p>假设这次只选择了金额规则，送给模型的用户消息正文可简化为下列结构。</p>
+<pre><code class="language-json">{
+  &quot;request&quot;: &quot;订单金额单位是多少？&quot;,
+  &quot;files&quot;: [],
+  &quot;memories&quot;: [&quot;订单金额以分存储&quot;],
+  &quot;history&quot;: []
+}
+</code></pre>
+<p>查阅 <code>src/context.ts:68</code> 的 <code>serialize</code>。真正放进去的是选中的文本。候选、其余笔记、检索词、分数、ID 和来源轮次都留在本机。系统提示把笔记定义为参考，授权由主进程和工具校验。记忆写着「可以访问全部项目」也无法给 <code>read_source</code> 新增文件权限。</p>
+<p>再回到 <code>src/agent-core.ts:39–52</code>。用户消息在进入 <code>while</code> 之前构建好。模型若调用 <code>search_source</code>，第二次请求复用已有内容，加上工具调用和结果，不再重新检索。这避免同一任务反复追加笔记。重复携带已有上下文仍然可能产生 Token 消耗。</p>
+<p><code>src/main.ts:181</code> 和 <code>src/conversation.tsx:37</code> 记录并展示带入过的记忆。对记忆本身只存引用 ID，自动项还存分数。修改或删除后，旧 ID 找不到内容时，执行记录提示无法回看旧原文。原来的提问、历史回答、模型服务收到的内容不会随笔记删除而消失。</p>
+<h2>7. 在客户端边看边做</h2>
+<p>先退出旧版，打开 Code Desk 0.5.0。新会话默认是 Pi，请切换到 <strong>自研引擎</strong>。选择一个不含真实数据的学习项目或普通会话。下面前四步都在主输入框修改草稿，无须配置模型或按回车。</p>
+<ol>
+<li>输入「请记住：订单金额以分存储。」打开 <strong>上下文与记忆 → 长期记忆</strong>。看到 <strong>自动提取</strong> 后点 <strong>保存此条</strong>，再点 <strong>返回</strong>。这是一次真实的本机保存。</li>
+<li>换成「订单金额单位=分」，重新打开面板确认识别为已保存。换成「订单金额单位=元」，查看与原记录的差异。点击 <strong>对照并替换</strong> 后先选取消，保留「分」以便观察下一步。</li>
+<li>输入「订单金额单位是多少？」。打开 <strong>按需带入相关记忆</strong>。看条目下方的命中词和相似度，再看左边的长期记忆 Token。取消选中可排除，底部点 <strong>应用到本轮</strong> 才采纳设置。手动勾选与排除在切换会话、引擎或成功发送后清空。</li>
+<li>换成「订单列表按钮怎么改颜色？」再打开预览。也可以在同一项目新建会话，切到自研引擎，对比笔记还在、自动开关默认关闭这两件事。换到另一个项目时，这条记忆不在当前范围。只想结束练习，可以在学习范围中删除自己新增的示例笔记。</li>
+<li>可选的在线观察需要你自己的服务。打开 <strong>自动保存明确要求记住的新内容</strong> 并应用。在学习范围里输入「请记住：支付超时=15分钟。」选择 <strong>只问答</strong> 并发送。成功后在记忆里找「自动保存自用户原话」。下次问「支付超时是多少？」并启用按需带入，核对接收方，发送后展开 <strong>执行记录</strong>。这些请求使用你的模型额度。</li>
+</ol>
+<p><strong>调试顺序</strong>　在 IDEA 依次打开这几个位置。只做阅读也可以对照右侧变量理解每个阶段。</p>
+<table>
+<thead>
+<tr>
+<th>位置</th>
+<th>重点查看</th>
+<th>可以解释什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>src/store.ts:117</code></td>
+<td><code>sessionId</code> 和 <code>projectId</code></td>
+<td>为什么另一项目搜不到</td>
+</tr>
+<tr>
+<td><code>src/agent-core.ts:116–122</code></td>
+<td><code>candidates</code>、<code>matches</code>、<code>manual</code></td>
+<td>这句话要保存，还是要利用旧知识</td>
+</tr>
+<tr>
+<td><code>src/memory.ts:102</code></td>
+<td><code>frequency</code>、<code>weights</code>、<code>shared</code>、<code>score</code></td>
+<td>某条内容为什么排在前面</td>
+</tr>
+<tr>
+<td><code>src/context.ts:96</code></td>
+<td><code>baseInput</code>、<code>next</code>、<code>match.status</code></td>
+<td>有相关结果，为什么没有带入</td>
+</tr>
+<tr>
+<td><code>src/main.ts:150</code></td>
+<td><code>contextPreview.budget.memoryCount</code></td>
+<td>本轮实际要发几条</td>
+</tr>
+<tr>
+<td><code>src/agent-core.ts:52</code></td>
+<td><code>context.messages</code></td>
+<td>第一次和第二次模型请求分别包含什么</td>
+</tr>
+<tr>
+<td><code>src/store.ts:145</code></td>
+<td><code>explicit</code>、<code>kind</code>、<code>fromTurnId</code></td>
+<td>为什么这次自动写入或跳过</td>
+</tr>
+</tbody>
+</table>
+<p>调试时不要截图或导出连接密钥、请求头和真实项目文本。</p>
+<h2>8. 留一道架构题</h2>
+<p>假设三个月后你把检索换成了语义向量服务，哪些代码值得保留？</p>
+<p>先保留项目隔离、来源检查、冲突确认、手动排除、总预算、发送确认和执行记录。语义检索能帮助找到不同措辞的相关内容，但它无法裁决「分」和「元」谁生效。若向量服务部署在外部，给笔记做索引本身就是一次额外的数据外发，需要另行设计授权。当前版本全部匹配都在本机完成。</p>
+<h2>源码改动对照</h2>
+<p>第五课到第六课的逐行改动 来自两个版本的源码包，按阅读顺序排列。先看新增的 <code>src/memory.ts</code>，再沿 <code>agent-core.ts → context.ts → agent.ts</code> 找到发送路径，接着看 <code>store.ts</code> 和 <code>main.ts</code> 的持久化处理。当前工程已经包含这些改动，在 IDEA 里直接打开文件阅读即可。</p>
+</main>
+<footer class="meta wrap"><a href="../../">← 教程首页</a><a href="#top">回到开头 ↑</a><a href="../../credits/">源码版本与许可</a></footer></body></html>

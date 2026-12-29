@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>实战 10 · 常驻团队怎样记住事情、主动接话和一起交付 · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css"></head>
+<body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
+<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/10">查看对应动图 ↗</a></nav><div class="check">项目实战 10 · 本文保留当时的版本和旧称 Code Desk。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 10 · 常驻团队怎样记住事情、主动接话和一起交付</h1>
+<p>你在群里说“订单列表要增加取消入口”。产品刚列出允许取消的条件，后端正准备定义接口。这时你插了一句“今天只做提示，不提供实际取消操作”。有三个问题值得跟着源码找答案。</p>
+<ul>
+<li>后端明天换了模型，还知道自己负责订单状态吗？</li>
+<li>正在生成的旧方案会不会覆盖你刚说的新要求？</li>
+<li>大家聊完以后，怎么把结论交给真实的研发流程，又怎么把开发进度带回来？</li>
+</ul>
+<p>第一个问题靠<strong>持久化的身份和资料</strong>，第二个靠<strong>调度与取消</strong>，第三个靠<strong>可核对的交接记录</strong>。先跟一次具体讨论，再回头看完整结构。</p>
+<p><strong>版本</strong>　Pi 1.10.0，Code Desk 0.9.0。以下示例是按工具协议写出的教学推演，没有向模型发送项目或聊天内容。第十课没有运行客户端交互测试、真实模型调用或测试用例。<a href="../lab-09/">第九课</a> 中的四次 Java 编译是上一课的独立练习。</p>
+<h2>0. 先把三个窗口放好</h2>
+<table>
+<thead>
+<tr>
+<th>窗口</th>
+<th>打开目录</th>
+<th>第一个位置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pi</td>
+<td><code>&lt;教学目录&gt;/pi-1.10.0</code></td>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts#L308">agent.ts 第 308 行</a></td>
+</tr>
+<tr>
+<td>Code Desk</td>
+<td>Pro 的 <code>&lt;工程目录&gt;/coding-desk</code>，Air 的 <code>&lt;工程目录&gt;/coding-desk</code></td>
+<td><code>src/discussion.ts:192</code></td>
+</tr>
+<tr>
+<td>练习资料</td>
+<td><code>&lt;教学目录&gt;/10-order-room</code></td>
+<td>五个岗位的技能、知识和记忆示例</td>
+</tr>
+</tbody>
+</table>
+<p>IDEA 里按两次 Shift 搜文件，⌘L 跳行，⌘B 看定义。想只看本次实现，可以打开 0.8.0 → 0.9.0 逐行差异。0.9.0 已含这些改动。读源码和手动配置资料都不需要模型额度。</p>
+<p>先看这张调用关系。把 <code>Discussion.run</code> 和 <code>runDeskCore</code> 放在一起理解。</p>
+<pre><code class="language-text">你发起议题
+  └─ 主进程确认服务、授权范围和请求上限
+      └─ Discussion.run                       群循环，谁来接话
+          ├─ 找到项目中的常驻成员
+          ├─ speak                             装入该成员的资料与当前议题
+          │   └─ runDeskCore                   一次独立的模型发言
+          │       └─ 本地工具校验结构化交付
+          ├─ receive                           更新分工，判断下一个发言者
+          └─ 保存群记录、通知界面，继续或停下
+你随时插话 ── interject → post → 取消当前发言 → 群循环读取新要求
+</code></pre>
+<p><strong>本课最重要的区别</strong>　成员档案可以保存数月，一次发言的上下文只需要存在几秒钟。即使所有模型请求已经结束，成员、资料、历史议题和任务进度仍然存在。需要有人发言时再创建一份新上下文。</p>
+<h2>1. Pi 的哪些实现能直接借鉴</h2>
+<h3>1.1 找到角色与执行实例的分界</h3>
+<p><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/agents.ts#L11">Pi 的 AgentConfig</a> 记录名称、描述、可选模型、工具和系统说明。看 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/agents.ts#L88">读取角色定义</a>，然后跟进 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/index.ts#L362">runSingleAgent</a> 和 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/index.ts#L389">启动参数</a>。这个扩展示例可以反复使用一个角色定义，每次运行时再启动子进程。这里的 <code>--no-session</code> 尤其值得注意。</p>
+<p>Code Desk 第九课已经能够创建一批独立成员。第十课在它外层增加一个长期存在的项目通讯录。成员单次执行结束后，通讯录依然能够提供下一次执行所需的身份和资料。</p>
+<h3>1.2 保存记录和给模型看，是两件分别控制的事</h3>
+<p>读 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/session-manager.ts#L999">Pi 的 SessionManager</a>。先看 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/session-manager.ts#L1243">appendMessage</a> 和 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/session-manager.ts#L1329">appendCustomEntry</a>。自定义条目可以保存扩展的运行数据。源码在 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/session-manager.ts#L125">类型说明</a> 明确区分了这类记录与模型消息。再读 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/session-manager.ts#L579">buildSessionContext</a>，观察它如何把已保存的记录重新组织成上下文。</p>
+<p>我们在群消息里保存发言人、模型、时间、公开内容、交付状态、资料标题和记忆建议。构建下一位成员的输入时，只从公开历史挑选必要字段。记忆建议不会因为出现在本机界面上，就自动成为其他人的记忆。</p>
+<h3>1.3 插话和排在任务结束后的消息</h3>
+<p><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts#L149">agent.ts 第 149 行</a> 定义了消息队列。接着对照两个方法。</p>
+<ul>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts#L308">steer</a> 将干预消息排队，在循环提供的检查点生效。</li>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts#L313">followUp</a> 让后续消息等到当前工作本来要结束时再处理。</li>
+</ul>
+<p>去 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L304">agent-loop.ts 第 304 行</a> 看读取干预消息的顺序，再到 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L311">第 311 行</a> 看后续消息。高一层的 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L2450">AgentSession.steer</a> 和 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L2466">followUp</a> 还负责整理用户输入。</p>
+<p>这给了我们一个选择。Pi 示例可以等到检查点再使用新要求。Code Desk 的群讨论更强调即时纠偏，因此将每轮发言限定为一次工具提交，插话时取消当前未提交的发言，让下一位拿最新条件重新判断。两者的取消时机不同。</p>
+<h3>1.4 角色怎么知道自己有哪些技能</h3>
+<p>从 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/skills.ts#L168">Pi 加载技能目录</a> 跟到 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/skills.ts#L277">读取 SKILL.md</a>，再看 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/skills.ts#L364">formatSkillsForPrompt</a>。Pi 可以把技能概览提供给模型。显式输入技能命令时，<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L2386">AgentSession._expandSkillCommand</a> 会找到技能文件并展开正文。</p>
+<p>Code Desk 0.9.0 选择轻量的工作方法卡。用户明确选定短文本，核对并保存，每轮直接带入该岗位的全部技能。它不会扫描文件夹，不加载外部插件，不执行脚本。需要模型真正能做某个动作时，仍得由应用注册并限制工具。</p>
+<h2>2. 把短期成员变成常驻身份</h2>
+<p>先看 <code>src/contracts.ts:373</code>，再看 <code>src/room.ts:14</code> 的五份默认岗位定义。</p>
+<pre><code class="language-text">项目 ID
+  ├─ members
+  │   ├─ lead       主 Agent
+  │   ├─ product    产品
+  │   ├─ backend    后端
+  │   ├─ frontend   前端
+  │   └─ reviewer   复核
+  └─ topics
+      └─ 每个议题有自己的 messages、work、next、status、requests 和 summary
+</code></pre>
+<p>固定身份由 <code>projectId + role</code> 决定。公司订单项目中的 <code>backend</code> 和练习项目中的 <code>backend</code> 使用不同资料。将“后端”改成“阿远”，再更换模型，仍对应同一个岗位。第九课里的 <code>R1-backend</code> 是某次执行的编号，不能用它当长期资料的键。</p>
+<p><code>src/room.ts:40</code> 的 <code>ProjectRooms</code> 通过 <code>src/store.ts:15</code> 和 <code>src/store.ts:20</code> 的本地读写能力保存数据。<code>src/room.ts:56</code> 按项目取得成员和议题，<code>src/room.ts:64</code> 更新成员。默认成员首次使用时建立，修改资料或保存讨论进度时写入磁盘。</p>
+<p>存放位置是 <code>&lt;应用数据目录&gt;/rooms.json</code>。代码先写临时文件再重命名。该文件没有额外内容加密，不能保存密钥。普通项目记忆仍在 <code>memories.json</code>，代码计划和审批在 <code>projects.json</code>。源码和教学材料在两台电脑同步，个人讨论与成员资料留在各自的设备上。</p>
+<h2>3. 给后端配置身份、技能、知识和长期记忆</h2>
+<p>打开第九课 订单项目 的副本。在 Code Desk 左侧点击 <strong>项目讨论群 → 后端</strong>。四个页签对应四种输入。</p>
+<table>
+<thead>
+<tr>
+<th>页签</th>
+<th>你可以填什么</th>
+<th>何时进入模型</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>身份</td>
+<td>显示名“阿远”。职责“负责订单领域接口，先核对状态，再向展示层交接调用方式”。可固定同连接内的模型。</td>
+<td>此成员每次发言都带入。</td>
+</tr>
+<tr>
+<td>技能</td>
+<td>导入 领域规则归属。它描述如何形成接口约定。</td>
+<td>全部本岗位技能，最多 4 条，每条最多 1,200 字符。</td>
+</tr>
+<tr>
+<td>知识库</td>
+<td>导入 订单状态接口。它描述业务与项目事实。</td>
+<td>按本轮相关性取最多 3 段，每段至多 900 字符。</td>
+</tr>
+<tr>
+<td>记忆</td>
+<td>标题“取消资格”，正文 <code>订单取消判断位置 = OrderStatus</code>。</td>
+<td>仅从该成员已经保存的记忆中挑选相关项，最多 3 条。</td>
+</tr>
+</tbody>
+</table>
+<p>每一次编辑都要点保存。UI 入口在 <code>src/room-dialog.tsx:26</code>。导入文件从 <code>src/room-dialog.tsx:36</code> 读起。用户手动选择 UTF-8 的 <code>.md</code> 或 <code>.txt</code>，大小不超过 128 KiB。知识文档最多 24,000 字符。内容先显示在编辑器里，保存的是此时的文本快照。以后原文件更新，不会自动替换已审核的旧资料。</p>
+<h3>3.1 从哪一步开始隔离资料</h3>
+<p>看 <code>src/discussion.ts:76</code>。调度器先用 <code>roomMember(room, topic.next)</code> 拿到一个成员，再调用 <code>memberMaterials(member, query, latest.text)</code>。这里有一个很有用的设计习惯。<strong>先缩小到当前成员的资料范围，再检索。</strong> 前端自己的资料里没有后端的知识文档，全文检索就不会顺手拿到那份文档。</p>
+<p>查询由原始议题、最近一条用户要求、本岗位目标和上一条公开发言组成。例如你先问“订单取消规则”，后端随后提到 <code>canCancel()</code>。前端虽然看不到后端的专属知识库，仍可以根据公开的接口交接，检索自己关于展示层的约定。</p>
+<p><code>src/room.ts:98</code> 按空行拆分文档，过长的段再按长度切开，保留文档版本和段号。<code>src/room.ts:116</code> 分别检索知识、记忆。相似度沿用 <code>src/memory.ts:102</code> 的本地词项匹配，中文取相邻双字，英文拆分单词和驼峰标识符。这个实现不需要向量数据库。它也有局限，近义词可能匹配不上，标题最好写清“订单取消”“已支付”等实际业务用语。</p>
+<p>展开成员发言下方的 <strong>带入 N 条资料</strong>，可以查看当时使用的标题和段号。命中说明资料进入了请求，无法证明模型正确理解了它。成员可以在公开回答里转述资料，因此仍须控制敏感信息。</p>
+<h3>3.2 哪些内容能变成长期记忆</h3>
+<p>模型发言可以给出一个 <code>memory</code> 建议。假如后端在讨论里提出“取消资格只由领域层判断”，应用会在它的发言下方显示建议。</p>
+<ol>
+<li>点 <strong>核对并保存</strong>，打开后端自己的记忆编辑页。</li>
+<li>确认它是长期约定，改为便于检查冲突的 <code>主题 = 值</code>，然后点 <strong>保存记忆</strong>。</li>
+<li><code>src/room.ts:64</code> 只在该成员已有记忆里调用 <code>src/memory.ts:25</code> 的 <code>inspectMemory</code>。相同内容拒绝重复保存，同主题不同值要求核对旧条目。</li>
+<li>下一次讨论时，从 <code>src/room.ts:119</code> 看检索过程。已知冲突和本轮已经明确给出的内容不会再当作独立的补充记忆。</li>
+</ol>
+<p>把“记住”当成有明确归属的写操作。群里随口争论的一句话、成员给出的临时建议、其他成员的私有资料，都不会自动写进这个人的记忆。删除一条记忆能阻止它继续参与检索，无法擦除历史消息里已经说过的话。</p>
+<h2>4. 从你点发送开始，走一遍群循环</h2>
+<p>在 <strong>新议题</strong> 里输入以下练习目标。</p>
+<blockquote>
+<p>订单列表要展示哪些订单可以取消。产品确认三种状态，后端提供接口，前端说明展示方式，复核找出反例。请各自指出下一位同事要确认的事情，最后形成工作单。</p>
+</blockquote>
+<p>按顺序跟读这几个位置。</p>
+<table>
+<thead>
+<tr>
+<th>代码</th>
+<th>断点处看什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>src/room-dialog.tsx:170</code></td>
+<td><code>draft.text</code> 和 <code>draft.to</code>。全群发言和点名使用同一份输入。</td>
+</tr>
+<tr>
+<td><code>src/preload.cts:24</code></td>
+<td>通过受限 IPC 将议题送到主进程。</td>
+</tr>
+<tr>
+<td><code>src/main.ts:649</code></td>
+<td><code>discuss</code> 校验当前项目、所选议题、连接、各岗位模型和本轮发送范围。用户取消时不会创建空议题。</td>
+</tr>
+<tr>
+<td><code>src/main.ts:684</code></td>
+<td>用户确认后创建短期 <code>Discussion</code>，引用已保存的 <code>room</code> 和 <code>topic</code>。</td>
+</tr>
+<tr>
+<td><code>src/discussion.ts:192</code></td>
+<td>外层循环取 <code>topic.next</code>，选择发言者和本次停止信号。</td>
+</tr>
+<tr>
+<td><code>src/discussion.ts:76</code></td>
+<td>在 <code>speak</code> 中拼接发言者的资料和本议题的公共内容。</td>
+</tr>
+<tr>
+<td><code>src/discussion.ts:102</code></td>
+<td>再次进入第四课的 <code>runDeskCore</code>。每次只注册一个岗位工具，要求提交一次完整发言。</td>
+</tr>
+<tr>
+<td><code>src/discussion.ts:143</code></td>
+<td><code>receive</code> 接收成功提交，更新任务状态，再决定下一位发言者。</td>
+</tr>
+</tbody>
+</table>
+<h3>为什么一个群要有两层循环</h3>
+<p>外层负责选人、跟踪分工和决定是否继续。内层负责模型通信、工具参数校验与执行。先看简化后的外层。</p>
+<pre><code class="language-ts">while (topic.status === 'active' &amp;&amp; topic.requests &lt; roomLimits.requests) {
+  const member = roomMember(room, topic.next);
+  const { message, contribution } = await speak(room, topic, member, access, signal);
+  signal.throwIfAborted();
+  this.receive(message, contribution);
+}
+</code></pre>
+<p>再打开 <code>src/agent-core.ts:39</code> 读原有的内层。每次调用都会由 <code>src/agent-core.ts:48</code> 创建新的消息列表。<code>src/agent.ts:270</code> 的 <code>modelClient</code> 复用现有的 Pi 模型通信层和连接校验。成员的模型偏好只能在当前连接中选择，Kun 沿用当前授权直连模型。模型密钥由主进程的 <code>src/agent.ts:242</code> 处理，不写到成员提示词。</p>
+<p><code>src/discussion.ts:84</code> 构造公开历史。保留本议题最初的目标、最近一条用户要求、最新工作板、所有人的岗位和名字，以及最近 12 条发言中的公开字段。没有自动附带普通会话、整个项目或其他议题。每个岗位只额外获取自己的身份、技能和检索结果。</p>
+<p><strong>思考一个反例</strong>　若把整个 <code>room</code> 序列化发给模型，会一并发送其他人的资料、未确认的记忆候选和旧议题。实际代码只组装本次需要的字段。即使你在界面里能看到每个成员的资料，也不代表它们全部进入了某位成员的模型请求。</p>
+<h2>5. 成员为什么会主动提出问题、互相点名</h2>
+<p>在 <code>src/discussion.ts:34</code> 找到 <code>speakingTool</code>。模型只能通过当前发言工具交付。这里把交流拆为三类。</p>
+<h3>第一次发言，由主 Agent 分工</h3>
+<p>主持人只拿到 <code>assign_discussion</code>。以下是可能的完整工具参数。</p>
+<pre><code class="language-json">{
+  &quot;text&quot;: &quot;先确认哪些状态允许取消，再交接后端接口。产品请先发言。&quot;,
+  &quot;product&quot;: &quot;给出三种状态的允许条件和预期文案&quot;,
+  &quot;backend&quot;: &quot;约定领域方法签名与返回含义&quot;,
+  &quot;frontend&quot;: &quot;按接口返回值给出具体展示&quot;,
+  &quot;reviewer&quot;: &quot;用已取消订单寻找能推翻方案的反例&quot;,
+  &quot;next&quot;: &quot;product&quot;,
+  &quot;memory&quot;: &quot;&quot;
+}
+</code></pre>
+<p>程序把这四个字段转成四条 <code>RoomWork</code>，每条归一个明确的岗位。每个成员都能看见公共的分工板。这里的工作项是待讨论的问题，进入代码流程后还要按真实项目生成带定位依据的 T 编号。</p>
+<h3>成员给出建议，同时决定希望谁接话</h3>
+<p>产品、后端、前端、复核都使用 <code>post_update</code>。例如产品无需等主持人再叫一次，就可以主动追问后端。</p>
+<pre><code class="language-json">{
+  &quot;text&quot;: &quot;待支付允许取消，已支付和已取消都不允许。后端能否提供统一判断，避免展示层重复维护状态表？&quot;,
+  &quot;result&quot;: &quot;PENDING 允许，PAID 和 CANCELLED 禁止。&quot;,
+  &quot;status&quot;: &quot;proposed&quot;,
+  &quot;next&quot;: &quot;backend&quot;,
+  &quot;memory&quot;: &quot;订单取消验收 = 同时覆盖待支付、已支付、已取消&quot;
+}
+</code></pre>
+<p>留意没有 <code>from</code>、<code>owner</code>、<code>model</code> 或“批准写入”。发件人取自本次运行的成员，<code>src/discussion.ts:151</code> 只更新该成员名下的工作。<code>proposed</code> 表示已经提出建议，<code>blocked</code> 表示缺少必要条件。模型不能替别人提交，更不能靠说一句“全部完成”就修改状态。</p>
+<ul>
+<li><code>next = backend</code> 表示希望后端接话。</li>
+<li><code>next = auto</code> 由程序优先寻找还没交付的岗位，都交齐后再回主持人。</li>
+<li><code>next = user</code> 表示此处需要你决定，程序暂停后续调用。</li>
+</ul>
+<h3>主持人检查能否结束</h3>
+<p>主持人再次发言时使用 <code>moderate</code>。可以点名追问，也可以申请结束。</p>
+<pre><code class="language-json">{
+  &quot;text&quot;: &quot;只新增取消资格提示。后端统一判断，展示层仅消费方法，已支付和已取消文案保持原样。待核对真实方法签名与现有展示代码。&quot;,
+  &quot;next&quot;: &quot;finish&quot;,
+  &quot;memory&quot;: &quot;&quot;
+}
+</code></pre>
+<p><code>src/discussion.ts:163</code> 检查未交付和阻塞。还有待回应的岗位，就继续讨论。仍有阻塞却申请收尾时，转为等你决定。只有主持人申请结束、四个岗位都已经提交建议且没有阻塞，才会生成纪要。</p>
+<p>程序还会在 <code>src/discussion.ts:156</code> 撤销过期的群复核。例如复核刚认为一个设计可行，后端又改了接口，复核会回到 <code>pending</code>。旧意见仍保留在发言记录。<code>src/discussion.ts:179</code> 优先考虑你的点名，再考虑成员的请求。对已经发过言的同伴，调度器限制额外追问。每次确认还有独立的总请求上限。</p>
+<p>这里有两种主动性。成员可以自己提出反例、请求交接或提出决策问题。程序也能根据工作板发现缺人、触发复核和阻止过早收尾。应用空闲、已经退出或你尚未确认讨论时，都不会自行调用模型。</p>
+<h2>6. 正在生成回答时，你如何随时插话</h2>
+<p>现在假设后端已经收到了“做一个取消按钮”的旧要求，正在请求模型。你通过群输入框选择后端，或在开头输入当前成员名并留一个空格。</p>
+<blockquote>
+<p>@后端 范围改了。今天只显示可取消提示，不做取消动作。请确认最小方法签名。</p>
+</blockquote>
+<p>这是最值得打断点的一段。请依次看 <code>src/room-dialog.tsx:181</code>、<code>src/preload.cts:25</code>、<code>src/main.ts:515</code> 和 <code>src/discussion.ts:127</code>。</p>
+<ol>
+<li>客户端带上当前 <code>runId</code> 和 <code>topicId</code> 发送插话。讨论期间常规的模型启动操作仍互斥。插话单独开放，主进程只接收当前这次运行和当前议题的消息。</li>
+<li><code>post</code> 把你的发言加入议题，清掉旧纪要。点名普通成员时保留原职责，四个岗位重新核对新要求。发给全群或主持人时清掉旧分工，让主持人重新分解。新议题还没有分工时，主持人先建立任务，再优先安排你点名的人。</li>
+<li><code>src/discussion.ts:139</code> 取消正在生成的那一条发言，然后保存并推送新的群状态。已发到群里的旧消息仍能展开查看。正在生成、尚未交付的内容不会作为新建议写入。</li>
+<li>下一轮根据更新后的 <code>topic.next</code> 选择发言者，重新构建上下文。你不需要等待后端、前端、复核全部结束。</li>
+</ol>
+<h3>为什么需要两个 AbortSignal</h3>
+<p>看 <code>src/discussion.ts:204</code> 的这行代码。</p>
+<pre><code class="language-ts">const signal = AbortSignal.any([access.signal, turn.signal]);
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>你做的操作</th>
+<th>取消哪一层</th>
+<th>之后的动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>插话</td>
+<td>本次 <code>turn</code></td>
+<td>只结束当前未提交的发言，整个群可继续。</td>
+</tr>
+<tr>
+<td>暂停</td>
+<td>整轮 <code>access</code></td>
+<td>本次发言和外层循环都停下，等你确认继续。</td>
+</tr>
+<tr>
+<td>关闭应用</td>
+<td>中断本次运行</td>
+<td>启动时检查尚为 active 的议题，标成已中断。</td>
+</tr>
+</tbody>
+</table>
+<p>单靠取消网络请求不够。模型服务可能已经返回。<code>src/discussion.ts:207</code> 在接收交付前再次检查停止信号，避免旧消息晚到后覆盖新进度。底层信号会经 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/api/openai-completions.ts#L292">Pi 的通信层</a> 传向请求。</p>
+<p><strong>边界</strong>　插话已经被当前确认覆盖，将立即进入后续模型输入。取消不会撤回服务商已收到的内容，已发起的请求仍占本轮额度。若你在最后一次请求期间插话，消息会保留，可能要再次点 <strong>继续讨论</strong> 才有余量回答。</p>
+<h2>7. 哪些状态会留下来，什么时候会停</h2>
+<table>
+<thead>
+<tr>
+<th>议题状态</th>
+<th>产生条件</th>
+<th>你可以做什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>active</code> 讨论中</td>
+<td>你已确认本轮服务和材料</td>
+<td>插话、点名、暂停</td>
+</tr>
+<tr>
+<td><code>waiting</code> 等你决定</td>
+<td>成员要求你拍板，或收尾时仍有阻塞</td>
+<td>输入具体决定后确认继续</td>
+</tr>
+<tr>
+<td><code>paused</code> 已暂停</td>
+<td>手动暂停或本轮次数用完</td>
+<td>不补充文字直接继续，或发新要求</td>
+</tr>
+<tr>
+<td><code>blocked</code> 受阻</td>
+<td>模型请求、参数或发言未能完成</td>
+<td>核对模型是否支持工具调用、资料与授权范围，然后重试</td>
+</tr>
+<tr>
+<td><code>interrupted</code> 上次中断</td>
+<td>应用重启时发现未结束的讨论</td>
+<td>检查最后一条已保存发言，再继续</td>
+</tr>
+<tr>
+<td><code>summarized</code> 已汇总</td>
+<td>四个岗位已给出建议，主持人形成纪要</td>
+<td>转为任务草稿，也能继续提出新要求</td>
+</tr>
+</tbody>
+</table>
+<p><code>src/main.ts:687</code> 保存群状态并发送界面事件，<code>src/renderer.tsx:320</code> 接收，<code>src/room-dialog.tsx:134</code> 展示。<code>src/room.ts:43</code> 在启动时恢复未结束的记录。这里恢复的是可核对的历史、职责和已经保存的进度。没有把上一次授权当成今后持续扣费的授权。</p>
+<p>每次确认允许 <strong>最多 10 次模型请求</strong>，群内每位发言者一次只发起一个新请求。常见的顺序是“主持人分工 + 四个岗位各给一次建议 + 主持人汇总”，合计 6 次。余下次数可用于追问、重新复核或插话。实际次数和预算上限是两件事，费用还取决于模型与输入输出长度。</p>
+<h2>8. 怎样从讨论推进到真实的代码任务</h2>
+<h3>把纪要变成可编辑的工作单</h3>
+<p>在右侧选择 <strong>转为任务草稿</strong>。<code>src/room-dialog.tsx:117</code> 的 <code>workDraft</code> 把用户发言、各项任务与建议、主持人纪要放进一份草稿。<code>src/renderer.tsx:600</code> 新建本项目的开发会话，再选择自研引擎和任务规划模式。<code>src/store.ts:83</code> 保存与原议题的关联。草稿尚未发送，你原来的会话草稿不会被覆盖。</p>
+<p>建议先看三个地方。旧要求有没有被新的补充推翻？成员假设的文件或接口真实存在吗？哪些内容确实要被当作需求？保留在工作单中的内容会进入后续规划和复核请求。只想让复核者从用户原始目标独立判断时，删去工作单中可能暗示答案的群结论，再确认发送。</p>
+<h3>复用同一批成员，换成开发权限</h3>
+<p>在练习项目里选择 OrderStatus.java 和 OrderView.java。生成任务清单、核对 T 编号，再选 <strong>小组协作生成差异 → 沿用项目常驻成员</strong>。普通单人路径和临时小组路径仍可使用。</p>
+<ul>
+<li><code>src/evaluation-panel.tsx:36</code> 是选择入口。主进程在 <code>src/main.ts:156</code> 根据当前项目读取各岗位模型，验证所选连接，重新确认。</li>
+<li><code>src/room.ts:136</code> 的 <code>codingProfiles</code> 按岗位构造独立资料。主 Agent、产品与开发拿各自的身份、工作方法和匹配资料。代码复核使用自己的身份与技能，排除个人知识库和长期记忆，减少参考答案暗示。不会把原始群记录直接塞进每个子 Agent。</li>
+<li><code>src/agent.ts:199</code>、<code>src/delegation.ts:102</code>、<code>src/delegation.ts:132</code> 分别是主 Agent、产品和开发取得个人资料的位置。<code>src/evaluation.ts:123</code> 是独立复核的入口。</li>
+<li><code>src/main.ts:180</code> 将成员名字和资料标题记到本次协作里，<code>src/team-panel.tsx:11</code> 负责显示。以后成员改名，不会改写当时的代码协作记录。</li>
+</ul>
+<p>群聊用的是 <code>assign_discussion</code>、<code>post_update</code> 和 <code>moderate</code>。进入开发之后才有第九课的 <code>delegate_work</code>、<code>submit_work</code>、<code>submit_team</code> 以及独立的 <code>submit_review</code>。开发仍受用户选定文件、任务编号、原文定位和审批约束。一次差异生成全组最多请求 20 次，与前面的群讨论及任务规划分别计数。</p>
+<p><a href="../lab-08/">第八课</a> 的约束和证据核验继续生效。<code>src/contracts.ts:304</code> 控制评估阻断，<code>src/main.ts:357</code> 再次核对团队与候选版本。群里的“大家都同意”没有写入权限。你仍要审阅所有文件，决定是否批准、编译和逐项验收。</p>
+<h3>把开发进度带回原群</h3>
+<p>从关联开发会话重新打开 <strong>项目讨论群</strong>。找到右侧 <strong>关联开发会话 → 带回任务进度</strong>。<code>src/task-panel.tsx:99</code> 从这次会话最近的任务记录读取阶段、每个 T 编号的状态与编译状态，不直接复制完整代码、文件路径和日志。</p>
+<p>假如 T1 和 T2 都已写入但编译失败，这一刻最有用的问题是“还缺什么诊断才能定位问题”。群成员只能根据已分享的事实提出建议。真正需要修正编译错误时，仍由你在开发会话中按第八课选定需要外发的诊断。</p>
+<h2>9. 三个练习，判断自己是否读懂了</h2>
+<p><strong>练习 A · 换模型后还是同一个人吗？</strong> 在后端的记忆中添加 <code>订单取消判断位置 = OrderStatus</code>，换显示名或模型，另起议题问“订单取消判断位置应该放在哪”。观察后端发言携带的材料列表。只看回答里是否出现 <code>OrderStatus</code> 无法证明记忆生效，模型也可能从其他上下文猜中。另一个项目相同岗位应有自己的资料。</p>
+<p><strong>练习 B · 打断尚未完成的设计。</strong> 当后端开始发言时点名它，补充“只展示提示”。看发言记录是否保留新的要求、分工板是否回到待回应、调用计数是否延续。再对照全群补充时由主持人重新拆解的路径。模型请求如果已经完成，已经交付的内容会保留在历史里，不能把它误认为本次插话后的新交付。</p>
+<p><strong>练习 C · 成员都提过意见就能结束吗？</strong> 假设复核先给出意见，前端随后又改变了提示条件。查看 <code>src/discussion.ts:156</code>。旧的复核意见会失效。即使讨论重新汇总，项目代码仍需走独立的代码评估和人工审批。</p>
+<p>要快速回忆本课，记住四个动词即可。<strong>保存</strong>项目中的人和资料，<strong>检索</strong>本次需要的依据，<strong>调度</strong>下一位发言者，<strong>核对</strong>这次交付与真实进度。每一步都能在程序中找到单独的判断点。</p>
+<h3>当前实现的边界</h3>
+<ul>
+<li>一项目一个群，固定五个岗位。可以改身份、工作方法和模型。未提供任意增删岗位、跨设备共用团队数据或外部即时通信群。</li>
+<li>成员按事件轮流接话。在你开启的讨论中能自行协作，随时可以干预。应用关闭或预算耗尽后，模型不会在后台继续工作。</li>
+<li>技能为短文本工作方法，知识为手动导入的快照，记忆由你审核。没有更改模型权重，也不会自动扫描公司的文档系统。</li>
+<li>身份和检索范围分开，但不同角色使用同一个桌面应用和同一条已确认的模型连接。资料可能被公开回答转述。请只导入允许发送的内容。</li>
+<li>客户端安装包使用本机临时签名，未经 Apple 公证。本文给出源码与协议层面的操作路径，实际发言、工具调用支持和收费以所选模型服务为准。</li>
+</ul>
+</main>
+<footer class="meta wrap"><a href="../../">← 教程首页</a><a href="#top">回到开头 ↑</a><a href="../../credits/">源码版本与许可</a></footer></body></html>

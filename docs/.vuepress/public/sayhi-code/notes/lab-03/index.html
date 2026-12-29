@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>实战 3 · 已经有 execute()，为什么还需要 MCP？Skill 又在哪一步生效？ · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css"></head>
+<body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
+<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/03">查看对应动图 ↗</a></nav><div class="check">项目实战 03 · 本文保留当时的版本和旧称 Code Desk。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 3 · 已经有 execute()，为什么还需要 MCP？Skill 又在哪一步生效？</h1>
+<p>接着<a href="../lab-01/">第一课的循环</a>和<a href="../lab-02/">第二课的工具调用</a>往下读。继续用同一个问题「订单在哪一行变成已支付？如果支付回调重试，会不会重复处理？」</p>
+<p><strong>先打开两个窗口。</strong> 左边停在 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L835">Pi 的 agent-loop.ts 第 835 行</a>，右边在 Code Desk 的 <code>src/agent.ts:57</code> 和 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/extensions/mcp/tools.ts#L149">Pi 的 extensions/mcp/tools.ts 第 149 行</a> 之间切换。左边始终是 <code>prepared.tool.execute(...)</code>，右边决定这次调用具体做什么。</p>
+<p>本课对照 Code Desk 0.2.2 与 Pi v1.10.0。文中的 <code>OrderService.java:87</code>、<code>repo</code> 服务器、<code>payment-review</code> Skill 和请求编号都是教学例子。Pi 仓库中的 <code>echo</code> 服务有实际源码，仅读源码就能跟完，不需要启动服务或调用模型。</p>
+<table>
+<thead>
+<tr>
+<th>概念</th>
+<th>回答的问题</th>
+<th>本例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tool</td>
+<td>模型可以请求执行什么动作？</td>
+<td>搜索 <code>setStatus</code>、读取指定行</td>
+</tr>
+<tr>
+<td>内置 Tool</td>
+<td>这个动作由谁提供和维护？</td>
+<td>Code Desk 自己定义 <code>search_source</code>，Pi 编程客户端另有 <code>grep</code></td>
+</tr>
+<tr>
+<td>MCP</td>
+<td>宿主怎样发现并调用另一个程序提供的能力？</td>
+<td>通过 <code>tools/list</code> 发现检索工具，通过 <code>tools/call</code> 请求检索</td>
+</tr>
+<tr>
+<td>Skill</td>
+<td>怎样做完一类任务，怎样判断证据够不够？</td>
+<td>找到状态写入后，继续检查幂等、并发和下游副作用</td>
+</tr>
+</tbody>
+</table>
+<p>一个 Skill 可以指导模型使用多个工具，工具可以由应用内置，也可以由 MCP 服务提供。三者可以出现在同一轮任务里。</p>
+<h2>1. 先确认 Code Desk 到底用到了 Pi 的哪一层</h2>
+<p>在 Code Desk 看 <code>package.json:19–21</code> 和 <code>src/agent.ts:1–4</code>。当前项目直接使用 <code>pi-agent-core</code>、<code>pi-ai</code> 和 <code>pi-schema</code>。它在 <code>src/agent.ts:193–203</code> 自己组装工具并创建 <code>new Agent(...)</code>。</p>
+<table>
+<thead>
+<tr>
+<th>打开 Pi 中的目录</th>
+<th>这节课关注的职责</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L725">packages/agent</a></td>
+<td>在可用工具里按名称查找、校验参数和调用方法</td>
+</tr>
+<tr>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/api/openai-completions.ts#L780">packages/ai</a></td>
+<td>对接模型 API，将工具声明放进模型请求</td>
+</tr>
+<tr>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L3794">packages/coding-agent</a></td>
+<td>完整 Pi 编程助手的工具注册、MCP 扩展、Skill 发现及会话管理</td>
+</tr>
+<tr>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/mcp/src/client.ts#L495">packages/mcp</a></td>
+<td>MCP 客户端，负责向服务列举工具、发送调用、收取响应</td>
+</tr>
+</tbody>
+</table>
+<p>所以在 Pi 仓库里能找到的能力，Code Desk 要接入相应模块后才能使用。当前仅在 Code Desk 项目里放一个 <code>.pi/mcp.json</code> 或 <code>SKILL.md</code>，不会自动启用这些机制。对照 Pi 自带的 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/sdk/14-codemode-mcp.ts#L26">SDK 示例第 26–50 行</a>，可以看到完整会话怎样安装扩展和绑定生命周期。</p>
+<h2>2. 跟一次内置工具调用</h2>
+<p>从 Code Desk 的 <code>src/agent.ts</code> 第 25 行开始。以下是去掉细节后的阅读顺序。</p>
+<pre><code class="language-text"> 27   files = 本轮授权的文件与范围
+ 54   search = { name, description, parameters, execute }
+ 71   return [list, read, search]
+193   按模式选择工具
+198   创建 Agent，把工具对象交给 Pi
+235   agent.prompt(run.prompt)
+</code></pre>
+<p>假设模型请求 <code>search_source({ keyword: &quot;setStatus&quot; })</code>。Pi 在 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L725">725 行</a> 找对象、<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L736">736 行</a> 校验参数、<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L835">835 行</a> 调用方法。</p>
+<pre><code class="language-ts">// 代入本次前两个实参
+await search.execute(&quot;call_1&quot;, { keyword: &quot;setStatus&quot; });
+</code></pre>
+<p>回到 Code Desk 第 57–68 行。<code>execute</code> 通过闭包拿到 <code>files</code>，逐行调用 <code>line.includes(keyword)</code>。模型提供关键词，应用程序决定哪些文件可查。命中一行后，Pi 把结果放回后续模型请求。</p>
+<p><strong>区分两个相似工具。</strong> <code>search_source</code> 属于 Code Desk。Pi 编程助手自己有一个 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/tools/grep.ts#L82">grep 工具</a>，其 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/tools/grep.ts#L175">execute 会启动 ripgrep</a>。两者都能搜代码，但参数、数据来源和权限不同。内置工具完全可以启动子进程，也可以直接请求 HTTP API。判断是否使用 MCP 要看双方遵循的通信协议。</p>
+<h2>3. 把同一次搜索交给一个独立服务</h2>
+<p>假设公司已经给多个私有仓库建立了代码索引，想让几个不同客户端共用。我们把示例服务叫作 <code>repo</code>，它对外提供 <code>search_source</code>。为了只看一条路径，先假定服务端已限定可查询的仓库和版本，Pi 配置为直接声明工具的 <code>direct</code> 模式。</p>
+<h3>3.1 两段通信分别连到哪里？</h3>
+<pre><code class="language-text">模型服务  ←── 模型 API，tools / tool_calls / tool 结果 ──→  Pi 宿主
+                                                          │
+                                                 本地 execute()
+                                                          │
+                                                    MCP 客户端
+                                                          │
+                                            tools/list 或 tools/call
+                                                          ▼
+                                                  repo MCP 服务
+                                                          │
+                                                     代码索引
+</code></pre>
+<p>模型和宿主之间依旧走第二课的模型 API。随后，宿主里的 MCP 客户端和服务器用另一套协议通信。两段通信的参与者、方法名和请求 ID 都不同。服务可以是本机子进程，走标准输入输出，也可以走 Streamable HTTP。对照 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/extensions/mcp/runtime.ts#L115">Pi 的传输选择</a> 与 <a href="https://modelcontextprotocol.io/docs/learn/architecture">MCP 架构说明</a>。</p>
+<h3>3.2 发现工具，服务告诉 Pi 自己能做什么</h3>
+<p>打开 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/extensions/mcp/runtime.ts#L419">runtime.ts 第 419–435 行</a>。连接建立后，若服务声明支持工具，Pi 调用 <code>client.listTools()</code>，将结果保存在 <code>this.tools</code>，然后通知扩展注册工具。</p>
+<p>跟进 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/mcp/src/client.ts#L495">packages/mcp/src/client.ts 第 495 行</a>，可以看到协议方法 <code>tools/list</code>。下面是教学用的请求和响应节选。为突出方法和参数，省略连接协商、特定协议版本的元数据和分页信息，完整字段见 <a href="https://modelcontextprotocol.io/specification/2026-07-28/server/tools">MCP 工具协议</a>。</p>
+<pre><code class="language-json">{ &quot;jsonrpc&quot;: &quot;2.0&quot;, &quot;id&quot;: 7, &quot;method&quot;: &quot;tools/list&quot; }
+</code></pre>
+<pre><code class="language-json">{
+  &quot;jsonrpc&quot;: &quot;2.0&quot;,
+  &quot;id&quot;: 7,
+  &quot;result&quot;: {
+    &quot;tools&quot;: [{
+      &quot;name&quot;: &quot;search_source&quot;,
+      &quot;description&quot;: &quot;在当前获准查询的仓库版本中检索字面文本&quot;,
+      &quot;inputSchema&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;properties&quot;: { &quot;keyword&quot;: { &quot;type&quot;: &quot;string&quot;, &quot;minLength&quot;: 1 } },
+        &quot;required&quot;: [&quot;keyword&quot;]
+      }
+    }]
+  }
+}
+</code></pre>
+<p>仔细看响应。服务器给的是<strong>名称、描述、输入规则</strong>。函数留在服务端。那么 Pi 的 <code>execute</code> 从哪里来？</p>
+<h3>3.3 Pi 自己为每个 MCP 工具创建一个本地方法</h3>
+<p>在 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/extensions/mcp/index.ts#L447">extensions/mcp/index.ts 第 447–475 行</a>，扩展遍历 <code>connection.tools</code>，逐个执行 <code>createMcpToolDefinition(...)</code> 和 <code>pi.registerTool(definition)</code>。</p>
+<p>重点看 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/extensions/mcp/tools.ts#L137">extensions/mcp/tools.ts 第 137–161 行</a>。下面按源码保留关键字段，省略类型断言、进度通知和超时细节。</p>
+<pre><code class="language-ts">return {
+  name: options.name,
+  description: tool.description,
+  parameters: normalizeMcpInputSchema(tool.inputSchema),
+  async execute(_toolCallId, params, signal) {
+    const client = await options.getClient();
+    const result = await client.callTool(tool.name, params, { signal });
+    return convertMcpResult(server, tool.name, result);
+  }
+};
+</code></pre>
+<p>一句话读懂这个方法。<strong>它记住了要找哪个服务器、调用服务器上的哪个工具，等模型提出请求时，再把参数交给 MCP 客户端。</strong></p>
+<table>
+<thead>
+<tr>
+<th>对照变量</th>
+<th>例子中的值</th>
+<th>在哪里使用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>server</code></td>
+<td><code>repo</code></td>
+<td>确定目标服务器，取对应的连接</td>
+</tr>
+<tr>
+<td><code>tool.name</code></td>
+<td><code>search_source</code></td>
+<td>MCP 服务声明的原始名字，发回服务端</td>
+</tr>
+<tr>
+<td><code>options.name</code></td>
+<td><code>mcp__repo__search_source</code></td>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/mcp/src/naming.ts#L18">Pi 生成的本地名称</a>，避免多台服务同名</td>
+</tr>
+<tr>
+<td><code>parameters</code></td>
+<td>根据 <code>inputSchema</code> 转换</td>
+<td>描述接口并校验参数</td>
+</tr>
+</tbody>
+</table>
+<p><strong>怎样进到第二课的循环？</strong> <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L3794">AgentSession</a> 将内置工具和扩展工具都包装成 <code>AgentTool</code>，放进同一个注册表。<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/tools/tool-definition-wrapper.ts#L40">包装函数</a> 把 <code>execute</code> 转交给 <code>definition.execute</code>。在直接声明路径下，生效的工具进入 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L1759">agent.state.tools</a>，接下来就是熟悉的第 725、736、835 行。</p>
+<h3>3.4 调用工具，Pi 再向服务发一条消息</h3>
+<p>假设模型的结构化回复已经被 Pi 解析成下面这个对象。</p>
+<pre><code class="language-json">{
+  &quot;type&quot;: &quot;toolCall&quot;,
+  &quot;id&quot;: &quot;call_1&quot;,
+  &quot;name&quot;: &quot;mcp__repo__search_source&quot;,
+  &quot;arguments&quot;: { &quot;keyword&quot;: &quot;setStatus&quot; }
+}
+</code></pre>
+<p>Pi 找到本地代理工具，校验参数并通过执行前检查。<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/extensions/mcp/tools.ts#L149">代理的 execute</a> 调用 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/extensions/mcp/runtime.ts#L263">连接对象的 callTool</a>，再进入 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/mcp/src/client.ts#L596">packages/mcp/src/client.ts 第 596–605 行</a>。此时才会发出 <code>tools/call</code>。</p>
+<pre><code class="language-json">{
+  &quot;jsonrpc&quot;: &quot;2.0&quot;,
+  &quot;id&quot;: 8,
+  &quot;method&quot;: &quot;tools/call&quot;,
+  &quot;params&quot;: {
+    &quot;name&quot;: &quot;search_source&quot;,
+    &quot;arguments&quot;: { &quot;keyword&quot;: &quot;setStatus&quot; }
+  }
+}
+</code></pre>
+<p>注意两个变化。工具名去掉了 Pi 本地的前缀，因为代理持有原始 <code>tool.name</code>。编号也变了，<code>call_1</code> 用于关联模型提出的工具调用和模型收到的工具结果，<code>8</code> 用于关联这次 JSON-RPC 请求和响应。</p>
+<p>服务检索完成，返回的数据可以是这样。</p>
+<pre><code class="language-json">{
+  &quot;jsonrpc&quot;: &quot;2.0&quot;,
+  &quot;id&quot;: 8,
+  &quot;result&quot;: {
+    &quot;content&quot;: [{ &quot;type&quot;: &quot;text&quot;, &quot;text&quot;: &quot;OrderService.java:87 order.setStatus(PAID);&quot; }],
+    &quot;isError&quot;: false
+  }
+}
+</code></pre>
+<p><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/extensions/mcp/tools.ts#L86">convertMcpResult</a> 转换内容和错误标识。接下来 Pi 继续用 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L933">createToolResultMessage</a> 和 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L284">currentContext.messages.push</a> 追加结果。走第二课的模型接口时，接下来的模型消息仍用 <code>tool_call_id: &quot;call_1&quot;</code>。</p>
+<h3>3.5 服务端如何接住这条消息？</h3>
+<p>打开 Pi 仓库自带的 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/mcp/test/fixtures/stdio-server.mjs#L4">stdio-server.mjs</a>。这个 27 行的示例服务只会回显 <code>echo</code>，便于观察协议分工。</p>
+<ul>
+<li>第 4–8 行从标准输入逐行接收 JSON。</li>
+<li>第 16–17 行处理 <code>tools/list</code>，告诉客户端有 <code>echo</code> 这个工具。</li>
+<li>第 18–19 行处理 <code>tools/call</code>，从 <code>message.params.arguments.text</code> 取得文本并回显。</li>
+<li>第 26 行带着收到的 <code>message.id</code>，把响应写到标准输出。</li>
+</ul>
+<p>试着在脑中把 <code>echo</code> 换成 <code>search_source</code>。真正的仓库检索、鉴权和结果过滤由服务实现，客户端仍然按同样的协议取工具列表、传参、收结果。这个极简示例只演示消息往返。</p>
+<h3>3.6 为什么有时在模型请求里找不到 MCP 工具名？</h3>
+<p>在这个版本的 Pi 中，<strong>注册了、能调用、当前声明给模型</strong>是三件事。打开 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/mcp-servers.ts#L124">getMcpToolExposure 第 124–131 行</a> 和 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/docs/mcp.md#L218">Pi 的说明</a>。</p>
+<table>
+<thead>
+<tr>
+<th>Pi 配置</th>
+<th>入口</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>direct</code></td>
+<td>直接向模型声明工具。本课用它对照第二课</td>
+</tr>
+<tr>
+<td><code>codemode</code>，本版默认</td>
+<td>模型通过 <code>codemode</code> 脚本发现并调用工具，可以不在首轮逐个声明</td>
+</tr>
+<tr>
+<td><code>deferred</code></td>
+<td>通常由 <code>tool_search</code> 找到后，在下一次模型请求中声明</td>
+</tr>
+<tr>
+<td><code>hidden</code></td>
+<td>已注册，模型不可调用</td>
+</tr>
+</tbody>
+</table>
+<p>默认路径想再深入一层，可以从 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/extensions/codemode/execute.ts#L578">codemode/execute.ts:578</a> 的 <code>ctx.executeTool</code> 一路跟到 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L836">AgentSession:836</a> 和 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L814">runToolCall:814</a>。嵌套调用也会进入参数校验和执行流程。这些暴露方式以及 <code>mcp__</code> 前缀都是 Pi 的客户端设计。</p>
+<h2>4. Skill 在哪一步生效？</h2>
+<p>第二课找到了 <code>order.setStatus(PAID)</code>。这一行能说明代码尝试修改状态，可它能证明重复回调不会重复发券吗？想回答后一个问题，就得知道还应该调查什么。</p>
+<p>可以把团队处理这类问题的方法整理成 <code>payment-review/SKILL.md</code>。以下只是一段教学示例。</p>
+<pre><code class="language-markdown">---
+name: payment-review
+description: 审查支付回调是否会重复处理。适用于重复扣库存、重复发券、回调重试等问题。
+---
+
+1. 找到回调入口、业务单号和支付流水号，确认哪一个标识同一次业务。
+2. 定位支付状态写入。检查并发下的条件更新、唯一约束及受影响行数。
+3. 追踪发券和发消息的位置，检查重复请求是否仍能到达这些操作。
+4. 分别列出已有证据、证据缺口和验证建议。每个结论引用文件及行号。
+</code></pre>
+<p><a href="https://agentskills.io/specification">Agent Skills 规范</a> 还允许在目录中放 <code>references/</code>、<code>scripts/</code> 和 <code>assets/</code>。例如附上团队的回调规范、样例和报告模板。运行脚本需要宿主已有的执行能力和相应授权，单独加载这段 Markdown 不会执行查询或修改权限。</p>
+<h3>4.1 让模型自行选择 Skill</h3>
+<p>按下面的顺序看完整 Pi 编程助手的源码。</p>
+<ol>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/resource-loader.ts#L899">resource-loader.ts:899</a> 调用 <code>loadSkills</code>。本地程序会<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/skills.ts#L284">读文件并解析开头的元数据</a>，保留<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/skills.ts#L334">名称、描述、路径等信息</a>。本机读过文件和把全文发给模型是两个动作。</li>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L1853">agent-session.ts:1853</a> 取出 Skill 清单。<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/system-prompt.ts#L193">system-prompt.ts:193</a> 检查本轮能否通过 <code>read</code> 或 <code>bash</code> 读取文件。具备读取路径时，调用 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/skills.ts#L364">formatSkillsForPrompt</a>，把允许自动选择的 Skill 摘要放进系统提示。</li>
+<li>模型看到问题符合描述时，可以请求使用 <code>read</code> 等工具取回正文。读文件本身经过工具执行流程，正文作为上下文指导接下来的决策。模型也可能漏选。</li>
+</ol>
+<p>首轮系统提示中的目录项大致如下。</p>
+<pre><code class="language-xml">&lt;available_skills&gt;
+  &lt;skill&gt;
+    &lt;name&gt;payment-review&lt;/name&gt;
+    &lt;description&gt;审查支付回调是否会重复处理。&lt;/description&gt;
+    &lt;location&gt;/example/payment-review/SKILL.md&lt;/location&gt;
+  &lt;/skill&gt;
+&lt;/available_skills&gt;
+</code></pre>
+<h3>4.2 明确指定 Skill</h3>
+<p>假设这个 Skill 已安装到完整 Pi，输入 <code>/skill:payment-review 检查重复回调</code>。在 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L2386">agent-session.ts:2386–2400</a>，Pi 根据名称查找 Skill，读取文件，去掉开头的元数据，把正文包进 <code>&lt;skill&gt;</code>，再拼接用户需求。这个入口由客户端展开，无需先等模型决定读哪份文件。</p>
+<p>想看仓库中的真实案例，打开 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/.pi/skills/github-work.md#L1">.pi/skills/github-work.md</a>。这版 Pi 也支持技能目录根部的单个 Markdown 文件。你会看到它按任务类型引导阅读不同模板。它描述工作顺序，实际动作仍要依赖可用工具。</p>
+<h2>5. 已经能在 execute 中直接调 REST，为什么选 MCP？</h2>
+<p>假设你负责一个 Java 订单查询服务。只给 Code Desk 用时，可以直接在工具里调已有的 HTTP 接口。若 Pi、Code Desk 和其他客户端都需要发现同一组业务工具，可以让服务额外提供 MCP 接口。每个客户端维护一套通用的发现和调用逻辑，业务团队维护工具说明、参数和实现。原来的 REST 接口仍可保留，MCP 服务也可以在内部调用它。</p>
+<table>
+<thead>
+<tr>
+<th>需求</th>
+<th>建议</th>
+<th>依据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>搜索本轮框选的代码、生成待审批差异</td>
+<td>保留 Code Desk 内置 Tool</td>
+<td>强依赖当前窗口、授权范围和应用状态</td>
+</tr>
+<tr>
+<td>继续复用现有的单个稳定 Java API</td>
+<td>可以直接在 <code>execute</code> 里请求</td>
+<td>依赖少，容易定位问题</td>
+</tr>
+<tr>
+<td>为多个助手统一提供代码索引、日志或订单只读查询</td>
+<td>考虑用 MCP 暴露这些工具</td>
+<td>可共用发现、参数约定和调用方式。每个宿主仍需支持协议并配置适当授权</td>
+</tr>
+<tr>
+<td>统一排查步骤、复核证据和报告格式</td>
+<td>Skill</td>
+<td>方法可以独立更新，也可以配合两种来源的工具</td>
+</tr>
+</tbody>
+</table>
+<p>MCP 会增加连接、鉴权、超时、故障处理及数据出入边界。协议统一了如何调用，业务权限、结果质量和审批仍由应用与服务各自落实。若某个步骤必须执行，例如写文件前必须审批，应在代码里强制检查。</p>
+<h3>Code Desk 中一个容易忽略的反例</h3>
+<p>当前 <code>src/agent.ts:27</code> 的 <code>files</code> 来自已授权文件范围。第 49、62 行由 <code>read_source</code> 和 <code>search_source</code> 更新 <code>accessed</code>，第 248 行返回访问记录。<code>src/main.ts:189–198</code> 使用它判断首版计划能否按计划保存。</p>
+<p>假设明天仅把一个通用 MCP 检索工具加入数组，模型只调用它，即使服务器返回一条命中，<code>accessed</code> 也可能仍为空。按现有逻辑，该轮会保存为问答。服务端的仓库版本也可能与本机尚未提交的代码不同。建议保留当前本地阅读和检索，把共享索引当作额外线索，再用已授权的本地文件核对关键结论，保留证据来源。这里讨论的是设计取舍，本课没有修改应用。</p>
+<h2>6. 合上源码前，回答三个问题</h2>
+<ol>
+<li><strong>内置工具执行时启动了另一个进程，这就是 MCP 吗？</strong> 看 Pi 的 <code>grep</code>。它直接启动 <code>rg</code>，没有走 MCP 的工具协议。</li>
+<li><strong>模型看到 <code>mcp__repo__search_source</code>，服务端收到的名字是什么？</strong> 本例为 <code>search_source</code>。第 138 行和第 151 行使用不同变量。</li>
+<li><strong>Skill 要求查日志，当前客户端只能看代码，怎么办？</strong> 根据现有代码给出有依据的分析，并指出还需要哪些日志证据。Skill 可以指导使用权限范围内的能力，无法自行创建日志连接。</li>
+</ol>
+<h2>阅读位置</h2>
+<ul>
+<li>两台电脑的资料目录都是 <code>&lt;教学目录&gt;</code>，按本课链接打开 <code>pi-1.10.0</code>，对应提交 <code>23b38e60d350</code>。开发分支的部分行号会变化。</li>
+<li>Pro 上的 Code Desk 在 <code>&lt;工程目录&gt;/coding-desk</code>。Air 上在 <code>&lt;工程目录&gt;/coding-desk</code>。切换 IDEA 工程后按 <code>⌘⇧O</code> 找文件，按 <code>⌘L</code> 跳行。</li>
+</ul>
+</main>
+<footer class="meta wrap"><a href="../../">← 教程首页</a><a href="#top">回到开头 ↑</a><a href="../../credits/">源码版本与许可</a></footer></body></html>

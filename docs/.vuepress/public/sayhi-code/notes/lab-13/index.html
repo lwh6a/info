@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>实战 13 · 两台 Mac 怎样接力执行同一份工作 · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css"></head>
+<body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
+<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/13">查看对应动图 ↗</a></nav><div class="check">项目实战 13 · 本文保留当时的版本和旧称 Code Desk。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 13 · 两台 Mac 怎样接力执行同一份工作</h1>
+<p><a href="../../cluster/">打开动态架构图</a>　·　三终端动手练习　·　0.11.0 → 0.12.0 源码差异　·　<a href="../lab-12/">回到单机 Runtime</a></p>
+<p>设想你在 Pro 上提交两张工单。J41 检查结算，J42 检查订单。Air 领了 J41，Pro 领了 J42。现在 Pro 合盖了。Air 先完成自己的工作，然后接管 J42。二十秒后 Pro 恢复，手里也有 J42 的结果。<strong>哪份结果能写入？谁有资格做这个决定？</strong></p>
+<p>让队列机回答。工单身份始终是 J42，Pro 获得执行权时拿到第 1 代租约，Air 接手后拿到第 2 代。队列在同一笔事务内核对持有人、进程会话、代次、状态和到期时间，只有当前有效的一方能改变工作进度。</p>
+<p>先读懂这件事再加模型。只读检查即使计算两遍也可以丢弃旧结果。付费请求如果已经被服务商接收，拒绝旧结果不会退回费用。所以本课还要处理一个更难的问题，<strong>上次有没有真正发送成功，我们是否知道？</strong></p>
+<p>本文对应 Code Desk 0.12.0 和本机 Pi v1.10.0（<code>23b38e6</code>）。用本地源码解释机制。图中的时刻、节点名和工单轨迹是按代码推演的教学示例。交付按编译和静态核对完成，没有运行集群、故障演练、测试或真实模型调用。</p>
+<h2>0. 在 IDEA 里先打开四个文件</h2>
+<p>在本地工程按文件名搜索，Pi 代码请对照下方标注的固定版本。</p>
+<table>
+<thead>
+<tr>
+<th>顺序</th>
+<th>文件</th>
+<th>看哪一处</th>
+<th>看完要能回答什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/chord/src/jobs/job.ts#L354">Pi 的 job.ts</a></td>
+<td><code>#settled</code></td>
+<td>为什么旧调用即使返回也可能被丢弃？</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>src/cluster-queue.ts:98</code></td>
+<td><code>execute</code> → <code>claim</code></td>
+<td>两台同时来领，谁先得到执行权？</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>src/cluster-worker.ts:79</code></td>
+<td><code>runClusterWorker</code> → <code>runLeased</code></td>
+<td>哪个进程真正做事，谁持续续租？</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>src/cluster-queue.ts:262</code></td>
+<td><code>applyLease</code></td>
+<td>旧进程从睡眠中醒来时，哪一行挡住它？</td>
+</tr>
+</tbody>
+</table>
+<p>第一遍只跟 J42，跳过所有模型分支。第二遍回来看 J43 的拟稿与复核。第三遍再看 SSH、桌面授权和源文件索引。</p>
+<h2>1. 先从整个 Code Desk 看第十三课放在哪里</h2>
+<p>打开<a href="../../cluster/#all/map/1">协作架构</a>，先看桌面、两种队列和两台机器各在什么位置。点模块可以跳转到相应步骤，展开底部的「定位源码」就能看这一版的原始代码。切到「执行泳道」后沿编号看先后顺序。「八图总览」可以直接选择故障或交接场景。</p>
+<p>第一遍分两条路看。沿左边的共享队列往下看，找出哪台机器获得了执行权。再从中间的模型步骤往下看，找出这台机器上的 Agent 如何完成一个步骤。总图是模块导览，选定 J41 至 J45 后才是具体工单的时序。</p>
+<pre><code class="language-text">人 → 桌面面板 → preload → main → cluster-desktop ─┐
+                                                 ├→ ClusterLink → Air 上的 ClusterQueue → SQLite
+人 → 终端命令 → cluster-cli ──────────────────────┘       ↑                  ↑
+                                  Pro 通过 SSH 请求队列 ─┘                  │
+                                  Air 在队列机进程中直接调用 ────────────────┘
+
+两台机器各自的 Worker 都主动拉取任务，队列不把命令推给电脑。
+    ├─ 待办检查 → audit → 提交格式检查结果
+    └─ 已授权模型步骤 → executePlanStep → runDeskCore → Pi AI → 本机选择的连接
+                                     ↘ 预留请求、核对租约、提交结果 → 同一个队列
+</code></pre>
+<p>下面这张表把之前的课接起来。图里多个模块共享同一套函数，并不意味着每个任务都会依次经过全部模块。</p>
+<table>
+<thead>
+<tr>
+<th>层</th>
+<th>模块与依赖</th>
+<th>在这次集群工作里怎么用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>操作界面</td>
+<td><code>renderer.tsx</code> → <code>runtime-dialog.tsx</code> → <code>cluster-dialog.tsx</code> → <code>preload.cts</code> → <code>main.ts</code></td>
+<td>查看队列、建模型工单、选择本机连接、停止节点。CLI 可以单独工作。</td>
+</tr>
+<tr>
+<td>自主工作与团队</td>
+<td><code>project-watch.ts</code> → <code>project-events.ts</code> → <code>discussion.ts</code> → <code>room.ts</code></td>
+<td>第十一课仍按原有授权值守。只读集群命令只复用 <code>readTodos</code>，不会把群讨论和团队资料搬上去。</td>
+</tr>
+<tr>
+<td>单机 Runtime</td>
+<td><code>runtime.ts</code> → <code>runtime-queue.ts</code> → <code>runtime-agent.ts</code></td>
+<td>本机定时清点和原有付费授权继续独立使用。单机队列没有自动升级成共享队列。</td>
+</tr>
+<tr>
+<td>分布式 Runtime</td>
+<td><code>cluster-cli.ts</code> / <code>cluster-desktop.ts</code> → <code>cluster-link.ts</code> → <code>cluster-queue.ts</code> ↔ <code>cluster-worker.ts</code></td>
+<td>共享任务、按能力领取、续租与接管。不同机器各自持有运行进程。</td>
+</tr>
+<tr>
+<td>上下文和记忆</td>
+<td><code>context.ts</code>、<code>memory.ts</code>、<code>agent-core.ts</code></td>
+<td>模型阶段复用上下文预算，输入只含本单需求和可选方案。没有附加个人记忆、项目文件或聊天记录。</td>
+</tr>
+<tr>
+<td>Agent Loop 与模型</td>
+<td><code>runtime-agent.ts</code> → <code>agent-core.ts</code> → <code>agent.ts</code> → Pi AI。<code>connections.ts</code> 读取本机配置</td>
+<td>Core 管一轮模型请求和返回，Runtime 管它可否开始、结果可否提交。前台的 Pi 引擎仍可通过 <code>pi-engine.ts</code> 单独使用。</td>
+</tr>
+<tr>
+<td>规划、分工、复核</td>
+<td><code>tasks.ts</code>、<code>delegation.ts</code>、<code>team.ts</code>、<code>evaluation.ts</code></td>
+<td>第七至十课的研发团队可生成候选。本课的模型任务只做文本方案和复核，两台电脑不会同时修改工作区。</td>
+</tr>
+<tr>
+<td>写入和验收</td>
+<td><code>workspace.ts</code>、<code>changes.ts</code>、<code>compile.ts</code>、<code>correction.ts</code></td>
+<td>原来的前台审阅、写入与编译流程保留。共享工单的 done 只代表本次结果已提交。</td>
+</tr>
+</tbody>
+</table>
+<p>可以把它类比为 Java 项目。两台电脑分别运行消费者，队列机提供带事务的服务方法，Worker 执行业务逻辑，<code>runDeskCore</code> 相当于消费者调用的一个具体业务服务。队列事务到此为止，绝不能为了等待一次大模型回复而长时间持锁。</p>
+<h2>2. 读 Pi，拆开进程、任务和一次执行</h2>
+<h3>2.1 进程怎样启动</h3>
+<p>从 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/chord/src/node/workers/workers.ts#L182">createWorkers</a> 进入。它在 Host 上注册路由，并让宿主判断对应地址的访问权限。看 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/chord/src/node/workers/process.ts#L52">WorkerProcess</a>，它调用 <code>fork</code>，通过 IPC 与子进程通信，再在<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/chord/src/node/workers/process.ts#L74">退出回调</a>中处理进程和连接。</p>
+<p>切至 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/chord/src/node/workers/main.ts#L65">workerMain</a>，看它如何在<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/chord/src/node/workers/main.ts#L112">收到启动消息后拿进程锁</a>。<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/chord/src/node/workers/lock.ts#L68">processLock</a> 在 macOS 使用本机内核维护的锁。Pro 的内核看不到 Air 的那把锁。两台分别加同名本机锁，仍可能都认为自己成功了。</p>
+<p>再看 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/chord/src/node/workers/main.ts#L98">IPC 断开时的处理</a>。这个 Worker 的生命周期受父进程约束。Code Desk 的 <code>src/cluster-cli.ts:41</code> 启动独立进程，只用 IPC 等待入队确认，确认后断开父子通道，Worker 转而依赖队列。</p>
+<h3>2.2 重复提交如何处理</h3>
+<p>读 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/durable/src/harness/submissions.ts#L221">pi-durable 的 admitSubmission</a>。<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/durable/src/harness/submissions.ts#L231">第 231 行</a> 把会话和请求 ID 一起查询，找到已有提交时可以返回原记录。再看 Chord 的 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/chord/src/jobs/records.ts#L330">JobRecords.stage</a>。它先按 key 找尚未结算的工作，再检查并发数，最后才创建新的 JobRun。</p>
+<p>Code Desk 在 <code>src/cluster-queue.ts:133</code> 加了一条适合本课的规则。编号在当前队列内唯一，完成后仍保留。相同编号与相同输入返回原工单。相同编号却换了标题、顺序、首选节点或执行时间，会报冲突。文本完全相同，编号不同，代表明确要求执行两次。可见“业务上同一份工作”需要由调用方提供稳定标识。</p>
+<h3>2.3 为什么先落盘，再开始工作</h3>
+<p>读 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/durable/src/harness/scheduler.ts#L1957">TaskScheduler.#drain</a>。把第 1961 行拆成两个动作，<code>await this.#reserve()</code> 先得到可执行项，随后 <code>this.#start(reservation)</code>。进入 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/durable/src/harness/scheduler.ts#L1977">#reserve</a> 能看到内部提交和到期唤醒，进入 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/durable/src/harness/scheduler.ts#L2323">#run</a> 才进入真正的执行阶段。</p>
+<p>另一条更短的路线是 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/chord/src/jobs/job.ts#L245">Chord Job.invoke</a> → <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/chord/src/jobs/records.ts#L492">records.reserve</a> → <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/chord/src/jobs/job.ts#L280">#start</a>。先保存“谁准备做”，再在事务外做事，最后另开事务记录结果。在 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/chord/src/jobs/job.ts#L378">#finishTries</a> 还能看到完成处理与删除运行记录在同一笔事务中。</p>
+<p>注意两种 reserve 的含义。Pi 调度器在保留执行机会。Code Desk 集群把这一步命名为 <code>claim</code>，将 <code>reserve</code> 单独留给模型发送前的全局扣额。</p>
+<h3>2.4 最值得记住的两行</h3>
+<p>打开 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/chord/src/jobs/job.ts#L354">Chord Job.#settled</a>。</p>
+<pre><code class="language-ts">if (invocation.token.sealed || run.invocation !== invocation) return;
+this.#invocations.delete(run);
+</code></pre>
+<p>现在想象 Pro 睡醒后，Air 已经在执行同一个任务。旧调用即使返回成功，仍然属于过期的一次执行。Pi 可以直接比较当前调用对象。跨机器没有共享对象引用，Code Desk 持久化一个递增数字 <code>epoch</code>，每次重新领取都让它加一。队列持续检查这张凭据，这就是本课的 fencing token，也叫栅栏令牌。</p>
+<p>最后对照 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/chord/src/jobs/definition.ts#L40">持久化任务的恢复策略</a>、<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/chord/src/jobs/records.ts#L706">重启次数的处理</a> 和 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/chord/src/jobs/records.ts#L792">abandon 分支</a>。恢复策略取决于重复执行的后果。Pi 这些代码供我们参考。Code Desk 仍只使用原有的 Pi 依赖，跨机队列、SSH 协议和按任务发租约由本课实现。</p>
+<h2>3. 把单机 Runtime 改造成双机 Runtime</h2>
+<p>先看第十二课 <code>src/runtime-queue.ts:62</code>。<code>CHECK(slot = 1)</code> 表达“只有一个进程拥有整个队列”。<code>src/runtime-queue.ts:150</code> 的 <code>acquire</code> 取得租约后，<code>recover</code> 把所有遗留的运行项收回来。在单机上这符合预期。如果把第二个 Worker 硬塞进去，第二台电脑启动时可能把第一台仍在做的任务判成崩溃。</p>
+<p>所以保留旧表，让共享任务使用新的 <code>ClusterQueue</code>。两台电脑只分享队列操作。Air 本机访问 SQLite，Pro 通过 SSH 调用同一个账户下的程序。SQLite 对 WAL 的说明明确要求访问同一数据库的进程位于同一主机。第十二课的运行库、日志和锁都留在原地，不能把运行中的库交给 Mutagen 双向同步。<a href="https://sqlite.org/wal.html#overview">SQLite WAL 说明</a></p>
+<table>
+<thead>
+<tr>
+<th>问题</th>
+<th>第十二课</th>
+<th>第十三课</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>谁能执行</td>
+<td>整个队列只发一张进程租约</td>
+<td>每张任务当前步骤发一张租约</td>
+</tr>
+<tr>
+<td>时间由谁判断</td>
+<td>本机进程</td>
+<td>队列机在事务内读时间</td>
+</tr>
+<tr>
+<td>如何决定接什么</td>
+<td>本机清点或完整宿主</td>
+<td>只读 Worker 领检查任务，模型 Worker 只领它获权的那张</td>
+</tr>
+<tr>
+<td>谁负责回收</td>
+<td>新进程启动时恢复遗留项</td>
+<td>每次队列操作先处理过期项，包括轮询和查询</td>
+</tr>
+<tr>
+<td>项目路径</td>
+<td>本机真实路径</td>
+<td>提交端只取待办标题快照，跨机不传目录</td>
+</tr>
+<tr>
+<td>模型授权</td>
+<td>本机单次任务票据</td>
+<td>每台机器单独授权，额度按共享工单计</td>
+</tr>
+<tr>
+<td>保存在哪</td>
+<td><code>&lt;应用数据目录&gt;/runtime/queue.sqlite</code></td>
+<td>队列机的 <code>&lt;集群数据目录&gt;/queue.sqlite</code></td>
+</tr>
+</tbody>
+</table>
+<h3>3.1 一张工单至少需要哪些身份</h3>
+<p>看 <code>src/contracts.ts:469</code> 和 <code>src/cluster-queue.ts:13</code>。针对同一张订单工单，先把四个值写在纸上。</p>
+<table>
+<thead>
+<tr>
+<th>值</th>
+<th>例子</th>
+<th>有效范围</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>queueId</code></td>
+<td>Q（真实值是 UUID）</td>
+<td>一份数据库。连接恢复后必须仍是同一份。</td>
+</tr>
+<tr>
+<td><code>input.id</code></td>
+<td>J42</td>
+<td>一张业务工单。从第一次提交到最后都不变。</td>
+</tr>
+<tr>
+<td><code>worker.name / session</code></td>
+<td>pro / S1</td>
+<td>名字方便人读，session 每次进程启动重新生成。重启的 pro 已是另一个进程。</td>
+</tr>
+<tr>
+<td><code>epoch</code></td>
+<td>1 → 2</td>
+<td>当前任务第几次被领取。正常进入复核也会加一，不能把它直接当失败次数。</td>
+</tr>
+</tbody>
+</table>
+<p><code>attempts</code> 统计当前阶段尝试次数。<code>requests</code> 统计整张方案工单已预留的模型请求数。<code>due</code> 表示最早可领取时刻。<code>until</code> 表示本次执行权的截止时刻。<code>owner</code> 在结束后保留为上次执行人，不能仅凭 owner 判断正在运行。</p>
+<p><code>src/cluster-queue.ts:70</code> 的三张表分工很简单。<code>identity</code> 固定队列身份，<code>workers</code> 登记进程与心跳，<code>jobs</code> 保存调度字段、输入、执行状态、方案、结果与历史。一个节点可能在线却没有任务。一个进程在轮询也不等于它持有 J42，续租必须带上具体的工单和代次。</p>
+<h3>3.2 一次提交怎样穿过 SSH</h3>
+<ol>
+<li><code>src/cluster-cli.ts:102</code> 读取选定项目的 <code>TASKS.md</code>。跟到 <code>src/project-events.ts:11</code> 和 <code>src/workspace.ts:93</code>，仍然要通过普通文件、大小和敏感信息检查。只传未勾选、去重后的标题，本课练习不用两台机器各自去猜相同路径。</li>
+<li><code>src/cluster-link.ts:96</code> 分流。<code>--queue local</code> 在当前机打开库，<code>--queue air</code> 通过 <a href="https://man.openbsd.org/ssh.1">OpenSSH 远程命令</a> 启动 Air 预先安装的固定脚本。请求正文按一行一条 JSON 通过标准输入输出传递，命令里没有任务文本。没有新增对外监听端口。</li>
+<li><code>src/cluster-link.ts:13</code> 中的服务端先回答队列 ID，后续操作都核对它。客户端让同一连接一次只处理一个请求，避免心跳和结果串行返回时配错。每个 Worker 有独立连接，其他 Worker 可以同时计算。</li>
+<li><code>src/cluster-queue.ts:133</code> 统一处理入队。即使 Air 已提交但回执丢了，调用方也只需以相同编号和快照再提交，或先查 <code>show J42</code>。不会复制一份新工单。</li>
+</ol>
+<p>这里信任的是现有 SSH 账户及队列机。检查主机密钥、关闭转发不能把一台不可信的主机变成可信节点。同一账户能读取共享任务，也能控制节点。这是个人双机环境的权限边界。需求、标题、方案、结果在队列机明文保存。不要放密钥、客户信息或未获准共享的代码。</p>
+<h3>3.3 两台同时执行 SELECT，为什么不会领到同一张？</h3>
+<p>直接去 <code>src/cluster-queue.ts:98</code>，先只跟这几行。</p>
+<pre><code class="language-ts">this.db.exec('BEGIN IMMEDIATE');
+try {
+  const now = Date.now();
+  // 先检查已到期的 running 和 sending
+  const result = this.dispatch(command, now);
+  this.db.exec('COMMIT');
+  return result as Reply&lt;C&gt;;
+} catch (error) {
+  this.db.exec('ROLLBACK');
+  throw error;
+}
+</code></pre>
+<p><code>BEGIN IMMEDIATE</code> 尝试先取得写事务，再做读取和判断。另一条连接需要等待，超过本地忙等待上限也可能返回繁忙错误。它无法同时在独立的写事务里确认自己得到了同一行。<a href="https://sqlite.org/lang_transaction.html#deferred_immediate_and_exclusive_transactions">SQLite 事务说明</a></p>
+<table>
+<thead>
+<tr>
+<th>顺序</th>
+<th>Pro 的请求</th>
+<th>Air 的请求</th>
+<th>数据库中的 J42</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>开始事务，挑中 J42</td>
+<td>到达，等前一笔写事务</td>
+<td>queued</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>epoch++</code>，保存 owner、session、until</td>
+<td>仍在等待</td>
+<td>running，pro，#1</td>
+</tr>
+<tr>
+<td>3</td>
+<td>提交并返回工单</td>
+<td>现在可以读取最新状态</td>
+<td>running，pro，#1</td>
+</tr>
+<tr>
+<td>4</td>
+<td>在事务外检查订单</td>
+<td>选到另一张或返回 wait</td>
+<td>两张任务可同时计算</td>
+</tr>
+</tbody>
+</table>
+<p>关键在 <code>src/cluster-queue.ts:164</code>。检查节点有没有尚未释放的任务，再挑到期且匹配能力的任务。第 187 行增加代次。<code>offered</code> 给第一次领取的首选节点保留 8 秒。到期后任何合格节点都可领取，失联重领不再等待这个首选期。模型初稿提交后，原节点让出前 4 秒，给另一位已授权的参与者复核。首选只影响领取顺序。真正的授权在每台机器上单独确认，两个阶段也可能由同一模型完成。</p>
+<p>把主键去重、事务领取和过期回执检查分开看。仅有唯一索引仍会发生两台同时读取同一条 queued 记录。仅有事务领取仍挡不住 20 秒以后回来提交的陈旧结果。</p>
+<h2>4. 真正的循环在哪台电脑运行</h2>
+<p>先暂停在<a href="../../cluster/#both/map/5">两份快照并行检查的那一步</a>。图里两条发亮的路径各有一个 Worker。切换到执行泳道并往回两步，就能看到两次领取的先后顺序。</p>
+<p><code>src/cluster-worker.ts:79</code> 每一台执行机各跑一份。用伪代码先读整体。</p>
+<pre><code class="language-text">登记节点与全新的 session
+while 节点仍在运行
+    请求领取下一步
+    收到 stop 时退出
+    收到 wait 时等 2 秒再问
+    收到任务时启动 4 秒一次的续租
+        只读 → 检查冻结的标题
+        模型 → 核对本机授权，运行 Agent Core 的一个阶段
+    携带本次租约提交结果或失败
+退出时尝试归还自己的任务
+</code></pre>
+<p>在 <code>src/cluster-worker.ts:29</code> 进入 <code>runLeased</code>。每次开始生成 <code>{ worker, id, epoch }</code>。<code>verify</code> 续租，<code>reserve</code> 申请模型额度。停止信号和丢失租约的信号通过 <code>AbortSignal.any</code> 合并。心跳失败会中止本机等待，真正决定是否接受结果的还是队列。</p>
+<p><strong>两个循环的职责不同。</strong> 外层 Worker 循环决定哪个任务现在能做。内层 <code>src/agent-core.ts:40</code> 的 <code>runDeskCore</code> 负责一段模型交互。J42 是普通程序能确定的问题，只进入 <code>audit</code>。J43 才进入 Core。多机并行由两个进程分别等待两个任务实现，无需让模型自己推断哪台电脑空闲。</p>
+<p>单个节点同一时刻只执行一个步骤，两个节点可以并行执行两张工单。把一份大需求拆成可以并行的部分仍需先确定上下游关系。这里 J41、J42 由你明确拆开，J43 的拟稿和复核按先后顺序进行。第九课的多角色讨论和机器数量是两个不同维度。</p>
+<h2>5. 手推一次掉线接管</h2>
+<p>打开 <a href="../../cluster/#take/flow/1">J42 的完整执行泳道</a>，按下面的时间线逐步核对。时间从队列机视角计算，刻意将判断过程展开。也可直接比较<a href="../../cluster/#take/map/5">第 20 秒的重新领取</a>和<a href="../../cluster/#take/map/6">第 21 秒的迟到回执</a>。时间条深色部分表示已走过的租期，浅色部分表示尚未使用的有效期。</p>
+<table>
+<thead>
+<tr>
+<th>相对时间</th>
+<th>动作</th>
+<th>J42 的权威记录</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0 秒</td>
+<td>Pro 抢到工单</td>
+<td><code>pro / S1 / #1 / until=15</code></td>
+</tr>
+<tr>
+<td>4 秒</td>
+<td>最后一次成功续租</td>
+<td><code>pro / S1 / #1 / until=19</code></td>
+</tr>
+<tr>
+<td>5 秒</td>
+<td>Pro 暂停</td>
+<td>队列仍认原租约，Air 不能立即接管</td>
+</tr>
+<tr>
+<td>18 秒</td>
+<td>Air 轮询</td>
+<td><code>18 &lt; 19</code>，继续等待</td>
+</tr>
+<tr>
+<td>20 秒</td>
+<td>Air 再次轮询</td>
+<td>发现 #1 过期，事务中收回并重领，<code>air / S2 / #2 / until=35</code></td>
+</tr>
+<tr>
+<td>21 秒</td>
+<td>旧 Pro 尝试续约或交回结果</td>
+<td>旧会话和代次都不匹配，拒绝</td>
+</tr>
+<tr>
+<td>22 秒</td>
+<td>Air 提交</td>
+<td><code>done / air / #2</code>，结果与状态一起保存</td>
+</tr>
+</tbody>
+</table>
+<p><code>src/cluster-queue.ts:150</code> 的 <code>interrupt</code> 只回收过期或已退出的当前步骤。<code>src/cluster-queue.ts:262</code> 是最终防线。注意它被 <code>execute</code> 包在同一笔写事务中。</p>
+<pre><code class="language-ts">if (job.owner !== worker.name || job.session !== worker.session || job.epoch !== command.epoch ||
+    job.until &lt;= now || (job.status !== 'running' &amp;&amp; job.status !== 'sending')) return false;
+</code></pre>
+<p>把表中的值代入。即使角色名被复用，进程会话仍不同。即使原进程再次领到同一任务，代次也不同。即使尚无继任者，已过期的 #1 也不能直接续活。任务被取消或标为完成，同样拒绝迟到回执。</p>
+<p><strong>15 秒是单次租约的有效期，实际恢复时间还取决于轮询和空闲节点。</strong> 到期从最后一次成功续租开始算。恢复依靠下一次队列操作，空闲节点通常每 2 秒询问一次。没有其他可用节点时，任务会等下去。两台机器都休眠时没有后台程序主动推进。主动停止会尝试交回任务，通常不用等满 15 秒。</p>
+<h2>6. 换成真实模型，J43 怎样在两台电脑之间接力</h2>
+<p>J43 要求设计一个取消订单接口。我们给它两个步骤，先拟方案，再用新的上下文复核。切换机器时只需要恢复已保存的阶段输入。前一台机器的聊天窗口、内存对象和 API Key 都不用搬。</p>
+<h3>6.1 先明确谁授了什么权</h3>
+<p>从 <code>src/runtime-dialog.tsx:108</code> 进入 <code>src/cluster-dialog.tsx:6</code>。桌面的 IPC 注册在 <code>src/main.ts:573</code>。面板通过 <code>src/cluster-desktop.ts:28</code> 连接、提交、取消或手工核对。渲染进程拿不到直接发放租约、预留额度、伪造完成回执的 IPC 接口。</p>
+<p>提交一张方案工单只授权把正文共享给队列。<strong>授权本机参与</strong> 是下一步，见 <code>src/cluster-desktop.ts:81</code>。你在两台机器各选本机的连接和模型，确认同一个队列 ID、工单 ID、需求、发送范围、费用和有效时间。每个参与者最多运行 30 分钟，退出桌面后仍可能继续。本机连接改变时，旧的授权失效。普通 Node 节点没有模型权限。</p>
+<p><code>src/cluster-desktop.ts:112</code> 把本机系统保护过的授权记录通过子进程标准输入交给无窗口宿主。<code>src/main.ts:597</code> 是独立入口。<code>src/cluster-desktop.ts:142</code> 解开本次授权并检查期限。工单身份和需求摘要都要匹配，调用时再读本机连接。队列看不到这份本机授权，也不会分发 API Key。某台机没有授权过本单，就不能替另一台垫付模型请求。</p>
+<h3>6.2 沿着发送路径打断点</h3>
+<p>按下列顺序单步。你会看到外层 Runtime 调进 Core，再由 Core 反过来调用 Runtime 的授权函数。</p>
+<table>
+<thead>
+<tr>
+<th>断点</th>
+<th>参数和动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>src/cluster-desktop.ts:172</code></td>
+<td>当前工单的 request、可选 draft、本机连接，以及 reserve、verify 两个回调</td>
+</tr>
+<tr>
+<td><code>src/runtime-agent.ts:72</code></td>
+<td><code>executePlanStep</code> 复用第十二课的计划与复核提示、上下文预算和错误分类</td>
+</tr>
+<tr>
+<td><code>src/runtime-agent.ts:102</code></td>
+<td><code>runDeskCore</code>，这一步没有任何工具，单步请求上限为 1</td>
+</tr>
+<tr>
+<td><code>src/agent-core.ts:67</code></td>
+<td>在模型请求开始前等待 <code>reserveRequest</code></td>
+</tr>
+<tr>
+<td><code>src/cluster-worker.ts:42</code> → <code>src/cluster-queue.ts:274</code></td>
+<td>事务内复查租约、任务和预算，再执行 <code>requests++</code>、保存 <code>sending</code></td>
+</tr>
+<tr>
+<td><code>src/agent-core.ts:71</code> → <code>src/agent.ts:272</code></td>
+<td>进入模型流。协议适配仍由 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/api/openai-completions.ts#L652">Pi 的 streamSimple</a> 负责</td>
+</tr>
+<tr>
+<td><code>src/agent.ts:265</code> → <code>src/runtime-agent.ts:94</code></td>
+<td>等 Kun 核对等准备完成，发出 HTTP 请求前再次向队列核对本代租约，并核对连接版本、截止时间与取消信号</td>
+</tr>
+<tr>
+<td><code>src/cluster-worker.ts:74</code> → <code>src/cluster-queue.ts:295</code></td>
+<td>交回结果。初稿、重置本阶段次数、重新开放复核在同一笔事务里提交</td>
+</tr>
+</tbody>
+</table>
+<p>这里有两个容易混淆的限制。一次 <code>runDeskCore</code> 只允许一个模型请求，一张完整工单包含两阶段和重试，合计最多预留 4 次。每阶段最多被领取 3 次，每次输出上限 2,048 Token。一次预留可能发生在真正发送之前，预留数不代表服务商实际计费笔数。</p>
+<h3>6.3 为什么保存 draft 就能交接</h3>
+<p>把图停在 <a href="../../cluster/#plan/map/6">J43 保存初稿</a>。按一次下一步，观察执行者、代次和输入。初稿会跟着任务走，本机的模型连接保持各自独立。</p>
+<p>假设 pro-ai 第一次领取后提交了方案。保存后的记录里 <code>draft</code> 有值，<code>status = queued</code>，<code>attempts = 0</code>，<code>requests = 1</code>，<code>epoch = 1</code>。此时即使 Pro 立即休眠，已获授权的 air-ai 也只需进入下一次 <code>claim</code>。</p>
+<p>Air 拿到 #2 后，<code>executePlanStep</code> 看见 draft，换成复核者提示并带上原始需求和已保存的方案。<code>src/cluster-queue.ts:300</code> 保存的是复核意见。模型看不到上一台机器的隐藏过程、项目文件和私人记忆。两台都选同一个模型仍然可能一起判断出错，复核意见需要你结合业务证据确认。</p>
+<h2>7. 哪些故障能自动接管</h2>
+<p>对比 <a href="../../cluster/#lost/flow/4">J44 无可靠回执</a> 和 <a href="../../cluster/#retry/flow/3">J45 已确认限流</a>。两次调用都没有产出可用正文，只有后者能按当前策略自动安排下一次请求。</p>
+<table>
+<thead>
+<tr>
+<th>最后一次已提交的事实</th>
+<th>此时出问题</th>
+<th>Code Desk 的处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>queued</code>，尚未到点</td>
+<td>两台都关机</td>
+<td>数据保留。队列机和合格 Worker 恢复后，按 due 判断。</td>
+</tr>
+<tr>
+<td><code>running</code>，只读检查或尚未预留请求</td>
+<td>执行机掉线</td>
+<td>到期后恢复为 queued，保留已提交的方案，下一次领取代次加一。已达本阶段尝试上限则失败。</td>
+</tr>
+<tr>
+<td><code>sending</code>，已预留，结果缺失</td>
+<td>网络断开、程序异常退出或租约过期</td>
+<td>进入 uncertain，禁止自动再发。服务商可能已经完成请求。</td>
+</tr>
+<tr>
+<td>明确得到 HTTP 429 或 503 并成功报回</td>
+<td>有尝试次数和请求余额</td>
+<td>第一次退避 10 秒，第二次 20 秒。下次领取仍需有效本机授权。网络回执丢失时不能推断出这个状态。</td>
+</tr>
+<tr>
+<td><code>draft</code> 已保存，复核未开始</td>
+<td>拟稿机掉线</td>
+<td>另一台有授权的机器只领复核步骤。没有授权就继续排队。</td>
+</tr>
+<tr>
+<td><code>done</code> 已提交</td>
+<td>回应 Worker 时断网</td>
+<td>查同一 ID 即可。已完成任务不再领取，旧回执不能把它改回运行中。</td>
+</tr>
+<tr>
+<td><code>cancelled</code></td>
+<td>旧请求刚好返回</td>
+<td>拒收结果，不会自动恢复。撤不回服务端已收到的请求。</td>
+</tr>
+<tr>
+<td>Air 整机下线</td>
+<td>唯一队列暂时不可达</td>
+<td>Pro 不新建本地队列，不再自行派单。已加入的进程尝试重连原队列。恢复后重新判断租约。</td>
+</tr>
+</tbody>
+</table>
+<p><code>src/cluster-queue.ts:279</code> 的失败分支处理的是明确交回的错误，<code>src/cluster-queue.ts:150</code> 处理的是拿不到可靠回执时的中断。不要把这两种故障合并成“报错就重试”。</p>
+<p>遇到 uncertain，按 <strong>节点名 → 实际连接 → 请求时间与工单</strong> 核对服务商日志和账单。确认可以承担再次发送的后果且还有额度，才选择 <strong>核对后重试</strong>。若没有有权节点在线，重新授权。重试保留已用请求数。若已有结果足够使用，取消旧任务、人工采用已查到的结果即可。</p>
+<p><strong>这一版的承诺有三层。</strong> 同一个编号不会重复入队。同一个步骤在一个时刻只有一个有效租约，只有有效执行可以提交结果。机器在失联后仍可能暂时计算同一份输入。队列也无法替外部服务保证一次且仅一次的实际扣费或业务写入。</p>
+<p>如果以后要让 Agent 调用真实下单接口，业务幂等键应围绕“同一次下单意图”保持不变。不要把每次都会变化的 epoch 当作这笔订单的幂等键。收件方还要有自己的去重和结果查询机制。本版没有授予集群节点下单、写代码、执行 shell、审批或编译权限。</p>
+<h2>8. 如果 Air 整机也要能失联</h2>
+<p>先看 <a href="../../cluster/#offline/map/3">Air 休眠后的重连</a>，再看 <a href="../../cluster/#hub/map/4">hub 独立保存队列</a>。把注意力放在中间那一台。两种情况下 Air 都失联了，区别在于 Pro 还能否请求有效租约。</p>
+<p>本次按两台 Mac 部署，Air 有两个身份，分别是<strong>存放队列的主机</strong>与<strong>执行任务的 Worker</strong>。关掉 Air 的 Worker，Pro 仍可通过 SSH 使用 Air 上的数据库。Air 整机合盖或离网，Pro 无法判断 Air 还在不在工作。此时如果 Pro 自己选自己为主，两边就可能各自接受一份“最终结果”。</p>
+<table>
+<thead>
+<tr>
+<th>部署</th>
+<th>队列位置</th>
+<th>Pro 使用</th>
+<th>Air 使用</th>
+<th>能容忍的情况</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>本课双机</td>
+<td>Air</td>
+<td><code>--queue air</code></td>
+<td><code>--queue local</code></td>
+<td>Pro 整机掉线，或任一 Worker 单独退出。队列机和合格接手节点必须在线。</td>
+</tr>
+<tr>
+<td>独立队列入口</td>
+<td>常在线的第三台主机</td>
+<td><code>--queue hub</code></td>
+<td><code>--queue hub</code></td>
+<td>任一台 Mac 掉线，另一台仍能访问队列并接手符合条件的步骤。hub 仍是单点。</td>
+</tr>
+</tbody>
+</table>
+<p><code>hub</code> 是将来在两台机上配置的受信任 SSH 别名。只需将同版 <code>code-desk-cluster.mjs</code> 放到独立主机，在那个账户下运行一次 <code>init</code>。桌面也可以把别名填成 hub。两个终端都查 <code>status</code>，比对队列 ID。迁移时先处理旧队列的未决工单并停止旧节点。新建队列不会自动迁移历史，不要让两份旧库副本同时提供服务。</p>
+<p>如果未来连队列本身都要高可用，应当单独解决存储的一致性与故障切换。以多数派共识为例，两台投票机的多数是两票，掉一台后不能靠剩下的一票形成多数。第三台独立的单库主机方便学习执行节点的故障转移，与三副本共识集群是两种部署。<a href="https://raft.github.io/raft.pdf">Raft 原论文第 2 节</a></p>
+<h2>9. 回到 IDEA，看懂一笔工作</h2>
+<p>推荐先做三终端练习。用 <code>--step</code> 等在计算前。观察状态时问自己三次。</p>
+<ol>
+<li>Pro 和 Air 的 <code>queueId</code> 是否相同？不同就没有在争领同一批工单。</li>
+<li>J42 哪一行从 #1 变成了 #2？先看 <code>src/cluster-queue.ts:103</code> 回收，再看 <code>src/cluster-queue.ts:187</code> 重发。续租不会改变 epoch。</li>
+<li>把 #1 的结果递给现在的任务会怎样？在 <code>src/cluster-queue.ts:265</code> 逐个代入判断。再把初始状态换成 sending，你会发现流程根本到不了重新分配，必须先处理结果不明确的问题。</li>
+</ol>
+<p>读到这里，你可以用一句话复述整条链路。<strong>提交方确定任务身份，队列授予临时执行权，Worker 在锁外完成一个步骤，Core 在授权范围内使用模型，最后由队列核对这次执行是否仍有效。</strong></p>
+<h2>附录 · 如果从第十二课亲手再写一遍</h2>
+<p>打开逐行改动，用文件名搜索每一段。现在两台机器已经有第十三课代码，不需要再次应用补丁。跟写时按下面的依赖顺序读，先把右侧的判断写清楚，再进入下一层。</p>
+<table>
+<thead>
+<tr>
+<th>顺序</th>
+<th>先实现什么</th>
+<th>写到哪里可以停下来想一想</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>在 <code>contracts.ts</code> 定义 <code>ClusterInput</code>、<code>ClusterJob</code> 与面板能看到的 <code>ClusterState</code></td>
+<td>为什么 <code>session</code> 在队列内部的 <code>Stored</code> 中，面板却只需要看到 <code>owner</code> 和 <code>epoch</code>？</td>
+</tr>
+<tr>
+<td>2</td>
+<td>在 <code>cluster-queue.ts</code> 实现提交、领取、过期回收和提交结果</td>
+<td>假设处理到一半进程消失，下一次操作凭哪几个已落盘的字段决定能否接手？</td>
+</tr>
+<tr>
+<td>3</td>
+<td>在 <code>cluster-link.ts</code> 中让本地和 SSH 都调用 <code>queue.execute(command)</code></td>
+<td>SSH 刚好断在写入之后时，为什么应先查原任务，再决定下一步？</td>
+</tr>
+<tr>
+<td>4</td>
+<td>用 <code>cluster-worker.ts</code> 实现拉取和续租，用 <code>cluster-cli.ts</code> 接入只读检查</td>
+<td>只读检查还没涉及模型，能否独立解释 J42 的两代执行？</td>
+</tr>
+<tr>
+<td>5</td>
+<td>从 <code>runtime-agent.ts</code> 提取 <code>executePlanStep</code>，在 <code>cluster-desktop.ts</code> 传入本机授权和队列回调</td>
+<td>预留额度和实际发出请求之间，还有哪几件事会变化？</td>
+</tr>
+<tr>
+<td>6</td>
+<td>将 <code>cluster-dialog.tsx</code> 经 <code>preload.cts</code>、<code>main.ts</code> 接到后台，再看 <code>scripts/build.mjs</code></td>
+<td>为什么面板能提交、查看和取消，却不应直接发放租约或伪造完成回执？</td>
+</tr>
+</tbody>
+</table>
+<p>第 5 步最容易把代码写复杂。打开 <code>src/agent-core.ts:67</code> 看之前已留好的接口。</p>
+<pre><code class="language-ts">if (options.reserveRequest) {
+  await options.reserveRequest(signal);
+  signal.throwIfAborted();
+}
+const response = stream(context, { signal, maxTokens: activity.outputLimit });
+</code></pre>
+<p>Core 只问“现在能发起这次模型请求吗”。第十二课的回调检查本机队列，第十三课的回调通过 <code>ClusterLink</code> 等待共享队列确认。之前写下的这个 <code>await</code> 让两种调用方式都能工作。把 SSH、机器名和 SQLite 留在 Runtime，下一次更换队列位置时，模型循环仍然可以不动。</p>
+</main>
+<footer class="meta wrap"><a href="../../">← 教程首页</a><a href="#top">回到开头 ↑</a><a href="../../credits/">源码版本与许可</a></footer></body></html>

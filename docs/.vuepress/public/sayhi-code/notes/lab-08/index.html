@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>实战 8 · 两个 Agent 都说通过，能写入吗？ · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css"></head>
+<body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
+<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/08">查看对应动图 ↗</a></nav><div class="check">项目实战 08 · 本文保留当时的版本和旧称 Code Desk。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 8 · 两个 Agent 都说通过，能写入吗？</h1>
+<p>沿着<a href="../lab-07/">第七课的订单任务</a>，我们已经会拆任务、查代码、生成候选差异和逐项验收。现在假设候选代码能编译，作者自审和另一位 Reviewer 也都说没问题。你会按下「批准写入」吗？</p>
+<p>先看一个反例。订单列表要求 <strong>任意订单号都保留原值，状态用中文，分隔符仍为「 · 」</strong>。这段 Java 对 A17 恰好给出正确结果。</p>
+<pre><code class="language-java">return &quot;A17 · &quot; + status.label();
+</code></pre>
+<p>把订单号换成 B08，写死的字符串就暴露了问题。编译器不知道订单号必须来自字段 <code>id</code>。如果你只要求代码出现 <code>status.label()</code>，本机原文检查也会通过。第八课的重点是让不同步骤检查不同事实，并明确还有什么缺口。</p>
+<p><strong>阅读版本</strong>　Pi 1.10.0 与 Code Desk 0.7.0。下文的 Java 编译结果来自本机离线构建。模型的工具参数、反例和审查结论用于演示协议，没有调用真实服务。整课无需填写 API Key 即可跟读。</p>
+<h2>0. 先在 IDEA 里打开三个位置</h2>
+<table>
+<thead>
+<tr>
+<th>窗口</th>
+<th>目录</th>
+<th>第一个入口</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pi</td>
+<td><code>&lt;教学目录&gt;/pi-1.10.0</code></td>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L873">agent-loop.ts</a></td>
+</tr>
+<tr>
+<td>Code Desk</td>
+<td>Pro 上的 <code>&lt;工程目录&gt;/coding-desk</code>，Air 上的 <code>&lt;工程目录&gt;/coding-desk</code></td>
+<td><code>src/agent-core.ts:94</code></td>
+</tr>
+<tr>
+<td>教学用的 Maven 小项目</td>
+<td><code>&lt;教学目录&gt;/08-order-demo</code></td>
+<td>OrderView.java 第 5 行</td>
+</tr>
+</tbody>
+</table>
+<p>双击 Shift 找文件，⌘ L 跳到行号。下文 <code>src/…</code> 都以 Code Desk 为根。想看本课如何从 0.6.0 改成 0.7.0，可开逐行差异。当前工程已经含这些改动，无需再应用补丁。<code>README.md</code> 文末也有可点击的工程源码入口。</p>
+<p>这一课从第七课做完一半的状态开始。OrderStatus.java 已经提供 <code>label()</code>，三种状态的中文名分别为「待支付」「已支付」「已取消」。<code>OrderView.display()</code> 还在使用 <code>status.name()</code>。两个文件都可以作为依据，只需要修改后者。</p>
+<h2>1. 先预测编译结果，再看证据</h2>
+<p>假设记录类型是 <code>OrderView(String id, OrderStatus status)</code>。自己先判断每个表达式能否编译，再判断它是否满足业务目标。原文约束暂定为「必须包含 <code>status.label()</code>、不得包含 <code>status.name()</code>」。</p>
+<table>
+<thead>
+<tr>
+<th>第 5 行 return 后面的表达式</th>
+<th>Maven 退出码</th>
+<th>按上述原文约束判断</th>
+<th>从代码可以看出什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id + &quot; · &quot; + status.name().toLowerCase()</code></td>
+<td>0</td>
+<td>两条都不满足</td>
+<td>把枚举名变为小写，PAID 仍未翻译</td>
+</tr>
+<tr>
+<td><code>&quot;A17 · &quot; + status.label()</code></td>
+<td>0</td>
+<td>满足</td>
+<td>换成 B08 仍显示 A17</td>
+</tr>
+<tr>
+<td><code>orderId + &quot; · &quot; + status.label()</code></td>
+<td>1</td>
+<td>满足</td>
+<td>记录里没有 <code>orderId</code>，编译器在第 5 行第 16 列报告「找不到符号」</td>
+</tr>
+<tr>
+<td><code>id + &quot; · &quot; + status.label()</code></td>
+<td>0</td>
+<td>满足</td>
+<td>引用了记录字段和枚举的显示名。还要核对映射表及真实使用位置</td>
+</tr>
+</tbody>
+</table>
+<p><strong>实测范围</strong>　原始小项目用 <code>javac --release 17</code> 和离线 Maven 编译通过。四个表达式在独立临时副本中分别用 <code>mvn -o -B -DskipTests test-compile</code> 编译。表中只有退出码和编译诊断是实测，原文检查与业务结果按源码推演。没有运行程序、测试或模型调用。提供给你的示例保留最初的 <code>status.name()</code>，故意写错的版本只用于编译对照。</p>
+<h2>2. 从 Pi 找到插入审查的位置</h2>
+<p>只沿着一次工具调用跟踪。打开的是本机匹配依赖的 <code>pi-1.10.0</code>，另一个 <code>pi</code> 目录可能是不同版本。</p>
+<ol>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts#L125">Agent 的选项</a>声明 <code>afterToolCall</code>、<code>finishTurn</code>。<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts#L491">传给循环的配置</a>把回调接进来。</li>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L873">工具执行后的处理</a>把工具名、参数、执行结果和错误标记交给 <code>afterToolCall</code>。应用可以替换内容、修改 <code>isError</code> 或改变 <code>terminate</code>。这里适合把一次工具成功转成可供模型修正的反馈。</li>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L279">整轮工具处理</a>先把工具结果追加进消息数组。<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L295">finishTurn</a>再综合整轮结果决定是否结束。显式 <code>end</code> 会结束，<code>continue</code> 可在没有其他后续消息时再推一轮。普通工具结果本身也可能触发下一轮。<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L254">错误或取消分支</a>会通知回调后直接退出。</li>
+<li>Pi 编程助手进一步把它们接到 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L772">tool_result 扩展事件</a> 和 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L975">turn_end 边界</a>。这些是扩展位置。具体的验收标准和谁有权放行由宿主实现。</li>
+</ol>
+<p>再看 Code Desk 的 <code>src/pi-engine.ts:5</code>。这条路径沿用 Pi 的循环，生成候选后就结束。本课改的是 <strong>自研引擎</strong>，它仍复用 Pi 的模型通信和参数校验，但自己决定什么时候把问题交回作者。</p>
+<h2>3. 改一个地方，生成循环就能听取批评</h2>
+<p>从 <code>src/agent.ts:107</code> 的 <code>proposalTool</code> 进入。模型只能提议修改，<code>src/changes.ts:40</code> 的 <code>prepareChanges</code> 在内存里算出 <code>next</code>、<code>nextHash</code> 和差异。路径、选定范围、原文唯一性、替换重叠、任务覆盖都先在本机核对。工具返回 <code>terminate: true</code>，过去这一步就可以退出。</p>
+<p>第八课在 <code>src/agent.ts:355</code> 给自研循环传入 <code>reviewCandidate</code>。打开 <code>src/agent-core.ts:93</code>，先看这几行源码。</p>
+<pre><code class="language-ts">if (call.name === 'submit_changes' &amp;&amp; result.terminate &amp;&amp; options.reviewCandidate) {
+  const feedback = await options.reviewCandidate();
+  signal.throwIfAborted();
+  if (feedback) result = toolError(feedback);
+}
+</code></pre>
+<p>这里有两个容易混淆的返回值。</p>
+<ul>
+<li><strong>有修正意见</strong>。<code>toolError</code> 返回 <code>isError: true</code>，不再带 <code>terminate</code>。第 100 行仍用这次 <code>call.id</code> 把结果写回原作者的消息列表。下一轮能知道刚才哪份提交出了什么问题，作者要在同一份原始快照上整批重提。</li>
+<li><strong>没有返回文字</strong>。第 109 行可以结束本次循环。候选可能已准备好让人审批，也可能因报告无效、预算不足、修正无效等原因被拦住。真正的审批权在 <code>src/main.ts:303</code> 的 <code>decide</code>。</li>
+</ul>
+<p>你可以把这段代码读成两个独立问题。<code>feedback</code> 控制“还要不要请求作者”，<code>reviewBlock</code> 控制“这一版有没有资格请人批准”。两者都不能代替人工验收。</p>
+<h2>4. 把“我改好了”换成可以核对的材料</h2>
+<p>读 <code>src/evaluation.ts:82</code> 的 <code>evaluateCandidate</code>，沿着数据的生成顺序往下走。</p>
+<ol>
+<li><strong>确定是哪版代码</strong>。<code>candidateDigest</code> 对按路径排序的目标文件及内容摘要再做摘要。若同一次生成中第二次提交的目标与第一版相同，就停止重审。改变文件顺序不会让旧版本获得新一轮投票。</li>
+<li><strong>先做本机检查</strong>。<code>src/evaluation.ts:95</code> 从替换完成的授权片段检查 <code>required</code> 和 <code>forbidden</code>。没有修改的授权文件按原片段检查。两位审查者会看到约束本身，看不到本机的判断结果。</li>
+<li><strong>固定评审单位</strong>。任务规划按清单的编号、目标文件和验收条件逐项检查。普通计划没有结构化任务清单，就按每个改动文件提供一项检查。任务清单也可能漏掉重要需求，所以两位审查者还会看到用户原始要求。</li>
+<li><strong>计算可引用的证据</strong>。<code>src/workspace.ts:167</code> 只取原先授权的片段，按照未改后缀的长度定位替换后的片段。<code>src/evaluation.ts:41</code> 在两段文本之间重算差异，保留少量上下文。界面里的全文件补丁可能带出选定范围外的上下文，不能直接转交给模型。</li>
+</ol>
+<p>只改一行时，省略上下文后的评审材料大致如下。E1 和 E2 是本轮编号，每次重算差异都从头编号。</p>
+<pre><code class="language-diff">E1 -        return id + &quot; · &quot; + status.name();
+E2 +        return &quot;A17 · &quot; + status.label();
+</code></pre>
+<p>本机另存一份证据表，E2 对应 <code>OrderView.java</code> 的新第 5 行。若只选了其中几行，行号仍对应实际文件。未改的 <code>OrderStatus.java</code> 作为参考资料，最多提供已授权范围开头 1,400 个字符。参考资料能帮助核对枚举映射，不能用来冒充本次修改的证据。</p>
+<h2>5. 独立 Reviewer 是如何建立的？</h2>
+<p>先看 Pi 的 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/agents/reviewer.md#L1">reviewer.md</a>。示例为审查角色配置了提示词、模型和工具列表，还给出对 Bash 的只读使用要求。再看 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/index.ts#L362">runSingleAgent</a> 怎样拼装 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/index.ts#L389">--no-session、--model、--tools</a> 并 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/index.ts#L498">启动子进程</a>。这是 Pi 仓库提供的扩展示例，需要宿主接入。提示词里要求只读，仍需配合真实工具权限。</p>
+<p>Code Desk 在同一个 Electron 主进程里运行三个角色。每次调用 <code>runDeskCore</code> 都重新创建消息列表，按顺序执行。两次审查都只给一个工具。可以在 <code>src/evaluation.ts:117</code> 的 <code>inspect</code> 和第 151 行设断点。</p>
+<table>
+<thead>
+<tr>
+<th>角色</th>
+<th>模型能看到什么</th>
+<th>模型可以调用什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>生成者</td>
+<td>需求、已确认计划、已授权代码、原文约束，必要时收到退回的问题</td>
+<td>本轮只读工具和 <code>submit_changes</code></td>
+</tr>
+<tr>
+<td>作者自审</td>
+<td>需求、验收项、原文约束、实际差异、授权参考节选和计划正文</td>
+<td>仅 <code>submit_review</code></td>
+</tr>
+<tr>
+<td>独立复核</td>
+<td>同样的需求与证据，省去计划正文、作者自评、历史对话和其他审查结论</td>
+<td>仅 <code>submit_review</code></td>
+</tr>
+</tbody>
+</table>
+<p>独立复核也能看到双方共享的验收条件。它可以指出条件本身遗漏了什么。两次审核都没有读取任意文件、改代码、编译、批准或勾选验收的工具。界面展示可核查的理由和反例，审查时的自由文本不会写成作者的最终回答。</p>
+<p><strong>这里的独立性有边界。</strong> 两个请求的上下文和权限在客户端分开，仍共用一次确认的服务连接与请求预算。独立服务可选另一个模型，Kun 受当前授权的单模型限制。同一模型、相似训练数据、错误的需求或共同缺失的代码，都可能让两次判断一起出错。换模型可以增加视角，不提供正确率保证。</p>
+<h2>6. 审查报告要能被程序拒绝</h2>
+<p>先看 <code>src/evaluation.ts:67</code> 定义的工具参数。下面是 <strong>模拟的</strong> <code>submit_review</code> 调用参数。假设 T1 的要求是订单号和分隔符不变、状态用中文。</p>
+<pre><code class="language-json">{
+  &quot;findings&quot;: [
+    {
+      &quot;id&quot;: 1,
+      &quot;ref&quot;: 2,
+      &quot;status&quot;: &quot;defect&quot;,
+      &quot;quote&quot;: &quot;\&quot;A17 · \&quot; + status.label()&quot;,
+      &quot;reason&quot;: &quot;订单号被写成固定字符串，调用者传入的 id 没有参与拼接。&quot;,
+      &quot;counterexample&quot;: &quot;订单 B08、状态 PAID 应显示 B08 · 已支付，当前表达式会显示 A17 · 已支付。&quot;
+    }
+  ]
+}
+</code></pre>
+<p><code>ref: 2</code> 表示证据 E2。代码中的两层检查各管一件事。</p>
+<ol>
+<li><code>src/agent-core.ts:114</code> 使用 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/utils/validation.ts#L54">Pi 的 validateToolArguments</a> 核对参数结构、类型和取值。只说「LGTM」、工具名错误、一次提交多份或输出被截断，都不能作为有效审查报告。</li>
+<li><code>src/evaluation.ts:174</code> 的 <code>verifyFindings</code> 核对每个验收编号有没有且只有一条结论，证据是否属于目标文件，引用是否逐字存在于该增删行，理由和反例有没有填。最终展示的条件、文件、行号和增删方向来自本机。模型传入 <code>ref: 99</code>，或者从别的文件抄一句真话，都会被挡住。</li>
+</ol>
+<p><strong>验证引用存在，只能证明它确实存在。</strong> 两项任务改同一个文件时，审查者仍可能引用另一项的真实改动。理由也可能推理错误。读报告时要把“引文是否存在”和“引文是否支撑这条结论”分开判断。</p>
+<h2>7. 冲突时谁说了算？</h2>
+<p>在 <code>src/contracts.ts:292</code> 打开 <code>reviewBlock</code>。先读这里，再看 <code>src/evaluation.ts:161</code> 的退回条件与 <code>src/main.ts:303</code> 的主进程审批。下面的“支持”对应 <code>supported</code>，只表示有静态依据。</p>
+<table>
+<thead>
+<tr>
+<th>本机约束</th>
+<th>自审</th>
+<th>独立复核</th>
+<th>Code Desk 会怎样处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>违反</td>
+<td>支持</td>
+<td>支持</td>
+<td>拦截。本机条件不会被两份意见覆盖</td>
+</tr>
+<tr>
+<td>满足</td>
+<td>支持</td>
+<td>缺陷</td>
+<td>拦截。有明确反例就要求修正，交换两方结论结果相同</td>
+</tr>
+<tr>
+<td>满足</td>
+<td>缺陷</td>
+<td>缺陷</td>
+<td>拦截。把具体缺陷一起交回作者</td>
+</tr>
+<tr>
+<td>满足</td>
+<td>支持</td>
+<td>证据不足</td>
+<td>提醒人核实缺口，系统确认时再次提示。不会自动执行</td>
+</tr>
+<tr>
+<td>满足</td>
+<td>支持</td>
+<td>支持</td>
+<td>仅进入人工审阅。仍可能存在写死 A17 这样的共同误判</td>
+</tr>
+<tr>
+<td>任意</td>
+<td>报告缺失、引用无效或请求未完成</td>
+<td>任意</td>
+<td>评估受阻，不能批准。无效自审会提前停止，不会补造复核意见</td>
+</tr>
+</tbody>
+</table>
+<p><strong>第一次发现可修正问题时</strong>，两份报告都完整且剩余预算至少能容纳 3 次请求，才会发送一次退回意见。最少需要作者重提、自审和独立复核各一次。作者可能还要查文件，10 次总预算始终有效。任务规划与后面的生成是两个单独确认的阶段。10 次是本次生成阶段的总上限，和第七课的定位调整次数分开计算。</p>
+<p>可以这样在纸上跟一次。作者第一次调用 <code>submit_changes</code> 的 ID 假设为 <code>c7</code>。</p>
+<pre><code class="language-text">作者 c7 提交小写英文方案
+  → 本机发现缺少 status.label()，仍含 status.name()
+  → 两份审查报告都返回了支持意见
+  → toolResult(toolCallId = c7, isError = true) 带回本机违规详情
+  → 作者基于未写入的原文件整批重提
+  → 新候选重新计算证据，再各做一次独立审查
+  → 无阻断项时由人逐文件核对并批准
+</code></pre>
+<p>第二次仍有问题，或第二次给出完全相同的内容，就停下来。不会用反复询问同一模型的方式获取一个满意答案。两份报告与候选一起保存在本机。第一轮的摘要和引文可回看，自动修正后能审批的是最后一版完整差异。</p>
+<p><strong>最后有两道独立保护。</strong> <code>src/changes.ts:76</code> 把需求、计划、来源、评估、修正要求与整批文件绑定。<code>src/changes.ts:93</code> 检查文件和记录是否仍一致。<code>decide</code> 还要核对最后一轮评估摘要和当前候选、每个文件的已审标记，再弹系统确认。候选生成后切换模型不会替它重新背书。摘要用于发现版本错配，无法防止有权限改写全部本机记录的人伪造数据。</p>
+<h2>8. 编译失败后，为什么另开修正任务？</h2>
+<p>关键差别是基线变了。<strong>写入前</strong>，作者每次都对同一份旧快照提建议。<strong>写入后</strong>，工程已经变更，继续拿旧版的 <code>before</code> 做替换可能覆盖已有成果。</p>
+<ol>
+<li><strong>取得本机证据</strong>。<code>src/main.ts:353</code> 只在本轮完整写入后开放编译。<code>src/compile.ts:35</code> 固定命令，TypeScript 使用本项目的 <code>tsc --noEmit --project tsconfig.json</code>，Maven 使用 <code>mvn -DskipTests test-compile</code>。每次都由人另行批准。构建工具可能执行项目插件，只对可信项目授权。</li>
+<li><strong>核对版本和退出码</strong>。<code>src/main.ts:580</code> 在编译前后核对已选文件内容，包括未改的参考文件。<code>src/compile.ts:97</code> 读取进程实际退出码，并区分失败、取消和超时。若构建期间版本变化，结果会标成过期。范围以外的依赖、构建配置或中途改动又还原的情况，仍可能影响结果。</li>
+<li><strong>选择最少的诊断</strong>。<code>src/correction.ts:6</code> 从本机日志末段筛选能对应到改动文件和授权行号的 TypeScript、Maven 错误，保留相对路径、行列和短消息，最多 6 条，默认一条也不发送。编译器输出可能含内部数据或不可信文字，勾选前先核对。未识别的错误可以手填反馈。</li>
+<li><strong>重建任务</strong>。<code>src/correction.ts:27</code> 根据已写入的 <code>nextHash</code> 和更新后的选定行范围生成新引用。保留原需求、原始验收条件和本机约束，再加入编译状态、你选择的诊断与反馈。<code>src/main.ts:128</code> 接收这份材料。它不会自动带入其他历史或长期记忆。后续生成与复核都会看到这次新需求。</li>
+<li><strong>重新核验</strong>。新计划还要经过确认、生成、自审、复核和批准。承接失败编译的修正，<code>src/contracts.ts:315</code> 的 <code>compileSatisfied</code> 要求匹配的编译类型、候选编号、通过状态和退出码 0。<code>src/main.ts:559</code> 的 <code>acceptTask</code> 再核对文件版本。最终勾选仍由人发起。</li>
+</ol>
+<p>例如本机临时副本的 Maven 错误首行去掉本机目录后如下。</p>
+<pre><code class="language-text">[ERROR] src/main/java/orders/OrderView.java:[5,16] 找不到符号
+</code></pre>
+<p>选中该项时，模型能收到类似 <code>src/main/java/orders/OrderView.java:5:16 · 找不到符号</code> 这样的短诊断。可补充「实际字段是 id，保留订单号、分隔符和中文状态，不新增订单号字段」。不要为消除错误而删去显示逻辑。</p>
+<p><strong>编译通过也能提出修正。</strong> 如果订单号写死成 A17，用「根据验收反馈修正」写入“订单 B08、状态 PAID 时，预期 B08 · 已支付，按当前代码会显示 A17 · 已支付”。这种反例给模型指出了业务偏差。只有原文约束是机器强制执行的文本规则。自然语言条件仍需结合代码与真实业务核对。</p>
+<h2>9. 在 Code Desk 里亲自走一遍</h2>
+<p>下面的操作会在你确认后请求当前连接的模型，可能产生费用。只学习源码时，可跳到第 10 节。想保留初始文件，先把 <code>08-order-demo</code> 复制到自己的练习目录，避免改动两台电脑同步的教材。</p>
+<ol>
+<li>打开包含 pom.xml 的项目根目录。选择 <strong>自研引擎 → 任务规划</strong>，选中两个 Java 文件。按需配置一个支持工具调用的模型。</li>
+<li>输入下面的需求，核对授权范围后发送。要求明确，便于你检查计划是否遗漏关键条件。</li>
+</ol>
+<blockquote>
+<p>只修改 OrderView.display()。沿用 OrderStatus.label()，订单号取当前记录的 id，保留空格和中点。不得修改枚举名、状态映射和外部协议。任意订单都要正确，例如 A17 和 B08 的已支付订单分别显示 A17 · 已支付和 B08 · 已支付。不要新增文件或执行命令。</p>
+</blockquote>
+<ol start="3">
+<li>确认任务目标是 <code>OrderView.java</code> 的显示逻辑，<code>OrderStatus.java</code> 只供参考。右栏保留 <strong>生成后自审与独立复核</strong>。若独立连接有第二个合适模型，可把它选为复核模型。点 <strong>本机验收约束</strong>，选择 <code>OrderView.java</code>，必须包含填 <code>status.label()</code>，不得包含填 <code>status.name()</code>。</li>
+<li>点 <strong>确认计划并生成差异</strong>。检查 <strong>执行记录</strong>，展开 <strong>结果评估</strong> 中每一轮的作者自审、独立复核，核对反例和代码是否一致。模型第一版就做对时只有一轮。不要期待每次都能复现教程中的错误。</li>
+<li>点击 <strong>审查整批差异</strong>，亲自对照第 5 行。确认订单号来自 <code>id</code>，状态来自 <code>label()</code>，分隔符没有改变。只有你认可本次改动时，才逐文件勾选 <strong>我已审阅这个文件</strong> 并批准写入。拒绝也能结束这一轮。</li>
+<li>写入后可另行批准 <strong>Maven</strong>。如果找不到工具，客户端会要求选择受信任的 <code>mvn</code> 可执行文件。失败时从 <strong>根据编译失败修正</strong> 选择诊断，业务不符时填 <strong>根据验收反馈修正</strong>。确认前先核对接收方。</li>
+<li>如果修正计划受阻，选 <strong>沿用修正条件重新规划</strong>，保留原文约束和重编译要求。另起普通任务草稿只带进度文字。部分写入或原文件已变化时，先核对本机文件并重新选择范围。</li>
+<li>回到任务清单核对实际业务结果，再勾选 <strong>我已核对这项验收条件</strong>。普通任务未编译时仍允许手动验收，界面会明确显示尚未编译。编译一旦发起且未通过，就不能新增验收。编译失败修正有额外的同类型重编译要求。</li>
+</ol>
+<h2>10. 断点路线与复盘</h2>
+<p>若只读源码，顺着表格跟变量即可。打断点时不要复制完整请求、请求头或项目私有数据。</p>
+<table>
+<thead>
+<tr>
+<th>位置</th>
+<th>看哪个值</th>
+<th>用它回答什么问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>src/agent.ts:107</code></td>
+<td><code>files</code>、<code>run.plannedItems</code></td>
+<td>作者到底提议改哪里？</td>
+</tr>
+<tr>
+<td><code>src/agent-core.ts:94</code></td>
+<td><code>call.id</code>、<code>result.terminate</code>、<code>feedback</code></td>
+<td>原本会结束的循环怎样再走一步？</td>
+</tr>
+<tr>
+<td><code>src/evaluation.ts:41</code></td>
+<td><code>evidence</code>、<code>firstLine</code></td>
+<td>E2 是哪一行？谁决定行号？</td>
+</tr>
+<tr>
+<td><code>src/evaluation.ts:117</code></td>
+<td><code>role</code>、<code>model</code>、<code>prompt</code></td>
+<td>复核者有没有看到自评或上一轮结论？</td>
+</tr>
+<tr>
+<td><code>src/agent-core.ts:44</code></td>
+<td><code>tools</code>、<code>context.messages</code></td>
+<td>为什么两个审查者无法改文件？</td>
+</tr>
+<tr>
+<td><code>src/evaluation.ts:174</code></td>
+<td><code>rows</code>、<code>criteria</code>、<code>hit</code></td>
+<td>格式合法的意见能否被本机拒绝？</td>
+</tr>
+<tr>
+<td><code>src/contracts.ts:292</code></td>
+<td><code>round.violations</code>、<code>round.self</code>、<code>round.peer</code></td>
+<td>两份支持意见能否覆盖一条硬约束？</td>
+</tr>
+<tr>
+<td><code>src/main.ts:303</code></td>
+<td><code>proposal.id</code>、<code>round.digest</code>、<code>unseen</code></td>
+<td>在审批前还缺哪些证据？</td>
+</tr>
+<tr>
+<td><code>src/correction.ts:27</code></td>
+<td><code>files</code>、<code>correction.requiredCompile</code></td>
+<td>修正任务使用哪版代码？</td>
+</tr>
+<tr>
+<td><code>src/main.ts:559</code></td>
+<td><code>accepted</code>、<code>compileSatisfied(turn)</code></td>
+<td>什么时候任务才可以标记完成？</td>
+</tr>
+</tbody>
+</table>
+<p><strong>留给自己的问题</strong>　如果没有本机原文约束，两位审查者都误判，Maven 也返回 0，这套系统会不会把写死的 A17 放到审批界面？</p>
+<p>会。它仍需人工逐文件确认，模型没有批准权。更可靠的下一步是选一个能区分正确与错误实现的独立业务事实，例如把订单号换成 B08 时，应如何随输入变化。验收标准应由了解业务的人事先确认。遇到接口金额单位、支付状态迁移、结算规则等问题，先找到经确认的业务契约，再决定哪部分能交给本机程序检查。再增加一个看同一份错误材料的 Reviewer，仍然可能重复同一错误。</p>
+</main>
+<footer class="meta wrap"><a href="../../">← 教程首页</a><a href="#top">回到开头 ↑</a><a href="../../credits/">源码版本与许可</a></footer></body></html>

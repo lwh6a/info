@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>实战 5 · Agent 下一次请求应该带上什么？ · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css"></head>
+<body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
+<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/05">查看对应动图 ↗</a></nav><div class="check">项目实战 05 · 本文保留当时的版本和旧称 Code Desk。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 5 · Agent 下一次请求应该带上什么？</h1>
+<p>接着<a href="../lab-04/">第四课的自研引擎</a>读。假设昨天查到 <code>OrderService.java:87</code> 更新了订单状态，今天你又问「支付回调重试时，会不会重复结算？」你想让模型知道昨天的发现、记住项目的金额单位，还希望它重新核对今天的代码。</p>
+<p><strong>本课要解决的是每一次 <code>stream()</code> 调用前，怎样从本机已有的信息里选出该发、能发、装得下的那一部分。</strong> 文件名、第 87 行和业务规则是教学例子。源码位置对应 Code Desk 0.4.0 和 Pi v1.10.0。</p>
+<h2>从第四课的第 41 行继续</h2>
+<p>在 IDEA 连按两次 Shift 查找文件，用 <code>⌘ L</code> 跳到行号。Pro 上的 Code Desk 位于 <code>&lt;工程目录&gt;/coding-desk</code>，Air 上位于 <code>&lt;工程目录&gt;/coding-desk</code>。另开窗口看 <code>&lt;教学目录&gt;/pi-1.10.0</code>。</p>
+<p>第一遍只看 Code Desk 的 <code>src/agent-core.ts:41–47</code>，再打开 Pi 的 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L397">agent-loop.ts:397–412</a>。</p>
+<pre><code class="language-ts">const { count, before, tokens } = fitToolResults(context, activity);
+// 省略进度通知
+const response = stream(context, { signal, maxTokens: activity.outputLimit });
+</code></pre>
+<p>第四课的 <code>stream</code> 调用现在在第 47 行，原来的 <code>tool.execute</code> 移到第 92 行。第 44 行多出来的 <code>fitToolResults</code> 位于 <code>while</code> 内。想一想，如果把它移到循环上方，会漏掉哪一部分？</p>
+<p>会漏掉本机工具刚返回的内容。比如第一次请求只带了一个文件的开头，模型随后要求读取 180 行。能否发出第二次请求，取决于读出的 180 行加进来后还有没有空间。</p>
+<h2>1. 先分清四种数据的寿命</h2>
+<table>
+<thead>
+<tr>
+<th>数据</th>
+<th>Code Desk 存放位置</th>
+<th>哪时进入模型请求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>本机会话档案</td>
+<td><code>projects.json</code> 中的 <code>Session.turns</code></td>
+<td>当前会话中由你勾选的问答才作为历史。生成差异会按流程单独附上确认计划</td>
+</tr>
+<tr>
+<td>本次选择</td>
+<td><code>renderer.tsx</code> 的 <code>historyIds</code>、<code>memoryIds</code></td>
+<td>主进程核对所属会话和记忆范围后，按 ID 找回原文</td>
+</tr>
+<tr>
+<td>循环内的工作上下文</td>
+<td><code>agent-core.ts:35</code> 的 <code>context.messages</code></td>
+<td>每次调用 <code>stream</code>，带上本次任务的说明、问题和已经生成的调用与结果</td>
+</tr>
+<tr>
+<td>跨会话记忆</td>
+<td><code>memories.json</code> 中的用户笔记</td>
+<td>当前范围内手动选中的条目才附带。这些笔记重启后还能找到</td>
+</tr>
+</tbody>
+</table>
+<p><strong>一个容易混淆的词是“轮”。</strong> 你发一次消息，通常只在 <code>Session.turns</code> 中追加一轮。但是模型为了完成这一轮，可能发起三次检索，产生多次请求。结束后，Code Desk 保存问答、授权来源和执行统计，不把每个中间 <code>toolResult</code> 默认重发给下一轮。</p>
+<h3>对照 Pi 的分层</h3>
+<ol>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L399">agent-loop.ts:399</a> 允许应用在请求前通过 <code>transformContext</code> 改写消息，再调用 <code>convertToLlm</code> 转成模型可读格式。这里提供了插入策略的位置。</li>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/session-manager.ts#L1216">session-manager.ts:1216</a> 在启用文件持久化的路径里追加 JSONL 记录。<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/session-manager.ts#L579">buildSessionContext</a> 从指定分支的记录构建当前可用上下文。</li>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L3193">agent-session.ts:3193</a> 在完整 Pi 编程助手中检查压缩条件。Code Desk 使用的是较底层的 Pi 包，桌面应用自行管理历史和权限。切换到「Pi 引擎」不会自动启动 Pi 编程助手的整套会话服务。</li>
+</ol>
+<h2>2. 历史消息怎样进入下一次请求？</h2>
+<p>假设会话里有四轮。第 1 轮查了订单状态，第 2 轮讨论了界面颜色，第 3 轮查了支付回调，第 4 轮讨论了发布计划。今天只需要第 1 和第 3 轮。</p>
+<p>打开 <code>src/agent.ts:128–135</code>。</p>
+<pre><code class="language-ts">const historyIds = new Set(args.historyIds);
+const selected = turns.filter(turn =&gt; historyIds.has(turn.id));
+</code></pre>
+<p>这里遍历原会话，所以即使先点第 3 轮、再点第 1 轮，发出的顺序仍然是 1、3。未选中的第 2、4 轮不会参加摘录，也不会被发给模型。旧问答本身可能有代码，勾选前需要核对。</p>
+<p>再看 <code>src/context.ts:58–63</code> 的 <code>historyEntry</code> 和 <code>serialize</code>。自研引擎把所选历史作为当前 <code>user</code> 消息里的结构化数据。下面只列关键字段。</p>
+<pre><code class="language-json">{
+  &quot;request&quot;: &quot;支付回调重试时，会不会重复结算？&quot;,
+  &quot;files&quot;: [],
+  &quot;memories&quot;: [&quot;本项目订单的金额字段以分为单位。&quot;],
+  &quot;history&quot;: [
+    { &quot;request&quot;: &quot;订单在哪变成已支付？&quot;, &quot;answer&quot;: &quot;昨天在 OrderService.java:87 找到状态更新。&quot; },
+    { &quot;request&quot;: &quot;回调会重复到达吗？&quot;, &quot;answer&quot;: &quot;支付渠道可能重试，需要核对幂等处理。&quot; }
+  ]
+}
+</code></pre>
+<p>这个例子没有重新授权任何文件。模型可以依据旧问答提出排查思路，但不能据此断言今天的第 87 行仍然一样。要核对现状，请重新选择代码范围，用制定计划模式调用 <code>search_source</code> 或 <code>read_source</code>。</p>
+<p>本机预览从 <code>src/context-dialog.tsx</code> 调用 <code>main.ts:411</code> 的 <code>previewContext</code>，实际发送从 <code>main.ts:104</code> 的 <code>generate</code> 进入。两条路径共用 <code>preparePrompt</code> 和 <code>planContext</code>。修改需求、模式、文件或窗口后，摘录范围可能变化。实际发送还会检查连接、密钥和文件基线。</p>
+<h2>3. Token 预算怎么分？</h2>
+<p>看 <code>src/context.ts:46–47</code>。本版采用一个便于调整的规则。</p>
+<pre><code class="language-ts">const outputLimit = Math.min(8192, windowTokens / 4);
+const inputLimit = windowTokens - outputLimit;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th style="text-align:right">本地窗口</th>
+<th style="text-align:right">每次最多预留给输出</th>
+<th style="text-align:right">每次可用于输入</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">4,096</td>
+<td style="text-align:right">1,024</td>
+<td style="text-align:right">3,072</td>
+</tr>
+<tr>
+<td style="text-align:right">8,192</td>
+<td style="text-align:right">2,048</td>
+<td style="text-align:right">6,144</td>
+</tr>
+<tr>
+<td style="text-align:right">16,384</td>
+<td style="text-align:right">4,096</td>
+<td style="text-align:right">12,288</td>
+</tr>
+<tr>
+<td style="text-align:right">32,768</td>
+<td style="text-align:right">8,192</td>
+<td style="text-align:right">24,576</td>
+</tr>
+<tr>
+<td style="text-align:right">65,536</td>
+<td style="text-align:right">8,192</td>
+<td style="text-align:right">57,344</td>
+</tr>
+</tbody>
+</table>
+<p>这些数值是客户端策略。选择 64K 不会把模型的真实能力扩到 64K。<code>maxTokens</code> 还会经过 Pi AI 的 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/api/simple-options.ts#L26">clampMaxTokensToContext</a>，最后由<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/api/openai-completions.ts#L766">协议适配器</a>写入输出限制字段。实际可用输出可能更少。</p>
+<h3>估算与服务报告怎么结合？</h3>
+<p>看 <code>src/context.ts:7–20</code>。本地取消息内容、角色、工具声明、调用 ID 等字段，序列化后按每 3 个 UTF-8 字节约 1 Token 粗估，再加 128 的协议余量。最终取这个数和 Pi AI 估值中较大的一项。不同模型对中文、代码、标点的分词不同，两种算法都有误差。</p>
+<p>Pi AI 的 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/utils/estimate.ts#L97">estimateContextTokens</a> 有两条路径。有有效的服务用量时，使用最近一次适用于当前前缀的用量，再估算后续新增消息。没有时逐条估算。这里的 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/utils/estimate.ts#L38">estimateTextTokens</a> 用字符数除以 3.5。完整 Pi 编程助手的 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/compaction/compaction.ts#L298">compaction.ts:298</a> 另有处理自定义消息的估算函数，文本采用字符数除以 4。读源码时注意包名。</p>
+<h3>单次窗口和累计用量为什么差很多？</h3>
+<p>假设一次任务依次产生两次模型请求。以下是为了方便计算而设的例子。</p>
+<table>
+<thead>
+<tr>
+<th>请求</th>
+<th style="text-align:right">输入</th>
+<th style="text-align:right">输出</th>
+<th style="text-align:right">该次合计</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第一次，模型提出检索</td>
+<td style="text-align:right">2,000</td>
+<td style="text-align:right">100</td>
+<td style="text-align:right">2,100</td>
+</tr>
+<tr>
+<td>第二次，带回约 900 Token 的检索结果</td>
+<td style="text-align:right">3,000</td>
+<td style="text-align:right">500</td>
+<td style="text-align:right">3,500</td>
+</tr>
+<tr>
+<td>累计</td>
+<td style="text-align:right">5,000</td>
+<td style="text-align:right">600</td>
+<td style="text-align:right">5,600</td>
+</tr>
+</tbody>
+</table>
+<p>第二次请求重复带上了前面的内容。判断当前窗口是否够用，关注本次输入和输出余量。核对整次任务的使用量，要逐次相加。缓存读写的计费方式由服务决定，表中的合计不能直接换算成金额。</p>
+<p>在 <code>src/agent.ts:282–290</code>，Code Desk 记录服务返回的输入、缓存读取、缓存写入和输出。第 288 行把三类输入相加，和 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/api/openai-completions.ts#L1487">Pi AI 对兼容接口的用量拆分</a>对应。<code>src/conversation.tsx:29</code> 的执行记录展示每次请求。没有报告时显示「—」。只有服务支持时才勾选「请求服务报告 Token 用量」。</p>
+<h2>4. 压缩时怎样决定保留什么？</h2>
+<h3>先读 Pi 的自动压缩路径</h3>
+<p>从 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L3323">agent-session.ts:3323</a> 开始。先沿着达到阈值的正常路径读，暂时跳过溢出恢复和扩展钩子。</p>
+<ol>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/compaction/compaction.ts#L267">shouldCompact</a> 判断 <code>contextTokens &gt; contextWindow - reserveTokens</code>。该版本的<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/compaction/compaction.ts#L126">默认设置</a>预留 16,384 Token，保留近期内容的目标为 20,000 Token。预留量与保留目标是两个不同参数。</li>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/compaction/compaction.ts#L861">prepareCompaction</a> 先构建现有记录在模型上下文中的有效内容。跟着 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/compaction/compaction.ts#L887">第 887 行</a> 进入 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/compaction/compaction.ts#L791">findProjectedCutPoint</a>，从最近的消息往前累计。源码里还有同名相近的 <code>findCutPoint</code>，这一条路径用的是前者。</li>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/compaction/compaction.ts#L353">isCutPointMessage</a> 排除了 <code>toolResult</code>。只保留 <code>call_1</code> 的返回值、丢掉发起它的助手消息，会破坏调用与结果的关系。</li>
+<li>默认生成逻辑从 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/compaction/compaction.ts#L954">compact</a> 到 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/compaction/compaction.ts#L698">generateSummaryWithUsage</a>，把旧消息整理为待总结的文本，必要时附上已有摘要。这一步会使用模型，可能产生额外消耗。</li>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L3419">agent-session.ts:3419</a> 调用 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/session-manager.ts#L1300">appendCompaction</a>，追加摘要、第一条保留记录的 ID 和压缩前用量。下次 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/session-manager.ts#L476">buildContextEntries</a> 重建时，组合最新压缩记录、保留的尾部和之后新增的消息。</li>
+</ol>
+<p><strong>为什么记录了摘要还要保留旧消息？</strong> 原始记录用来回看和追溯。模型当前需要的是适合下一次推理的工作内容。只改变后者，就可以在需要时回到原文重新选择。</p>
+<h3>再读 Code Desk 的两次压缩机会</h3>
+<p><strong>第一次在发送前，整理历史。</strong> <code>src/context.ts:40</code> 的 <code>planContext</code> 先计算不带历史时的输入 <code>fixed</code>。它已经包括系统说明、工具定义、需求、已确定的文件节选、计划和勾选的记忆。当前代码的摘录只动历史问答。</p>
+<pre><code class="language-ts">const target = Math.min(inputLimit - fixed, Math.floor(inputLimit / 2));
+</code></pre>
+<p>继续用 8K 窗口举例。若固定部分占 1,800，历史可用的目标为 <code>min(6144 - 1800, 3072) = 3072</code>。假设三轮历史合计 4,500，把最旧的一轮从 2,000 摘成 400，历史就降到 2,900。预计首轮输入约 4,700，余下约 1,444 可以容纳后面的工具消息。</p>
+<p>历史占一半是开始摘录时用的目标。短消息没有合适的摘录空间时可以高于该目标。压缩结束后仍要用实际组装出的消息重新估算，超过单次输入上限就阻止发送。</p>
+<p>看 <code>excerpt</code> 第 23 行。它保留首尾，再尝试保留中间含「结论」「约束」「风险」或源码位置的一行。需求和回答分别用 240、540 个 Unicode 码点作为摘录阈值。短文本原样保留。勾选「优先摘录」会尝试处理所有较长的所选问答。没有额外模型调用，代价是中间的关键条件可能丢失。需要保留原话时减少勾选，或选一个模型实际支持的更大窗口，再展开确认。</p>
+<p><strong>第二次在循环中，整理工具返回。</strong> 回到 <code>src/agent-core.ts:44</code>，进入 <code>src/context.ts:101</code> 的 <code>fitToolResults</code>。假设 <code>call_1</code> 返回 2,400 Token，原来剩下的 1,444 已经不够。</p>
+<ul>
+<li>重新计算全部消息。若超限，从最早的成功工具结果开始，只处理较长的文本正文，保留工具名、调用 ID、错误状态和消息顺序。</li>
+<li><code>assistant(toolCall, call_1)</code> 仍紧跟着对应的 <code>toolResult(call_1)</code>。摘录会标明内容不完整，允许模型在授权范围内重新按行读取。长结果也可能是最新的一条。</li>
+<li>看第 115 行。工具结果被替换时会更新时间戳。Pi AI 在<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/utils/estimate.ts#L81">寻找最近一次可用报告</a>时会检查前缀时间，避免直接套用旧大段文本的用量。</li>
+<li>复算后仍超限会在下一次网络请求前停止。若只有历史造成超限，首轮就会被拦截。每次生成最多请求模型 10 次。模型输出达到长度上限时，半截工具参数不会被执行，截断的正文也不会保存为完整答复。</li>
+</ul>
+<p>这两种摘录只改变本轮发给模型的文本。原会话仍能回看，授权源码没有被修改。本次也没有把摘要写回长期记忆。</p>
+<h2>5. 一条长期记忆怎样跨过会话边界？</h2>
+<p>假设「订单金额以分存储」是已经核实、将在多次任务中复用的事实。今天查到的代码行号会随版本变化，更适合作为历史证据，需要时重新查阅。</p>
+<h3>在 Code Desk 保存和取回</h3>
+<ol>
+<li><strong>写入。</strong> 在「长期记忆」中手写内容，或点击「摘取上次回答开头」后编辑。只有点「保存到本机」才会调用 <code>src/main.ts:341</code>，由 <code>src/store.ts:125</code> 的 <code>updateMemory</code> 保存。它会检查空白、长度和部分常见凭据格式。</li>
+<li><strong>划定范围。</strong> <code>store.ts:116</code> 的 <code>memoryScope</code> 由主进程根据当前会话查所属项目。项目 A 的会话可以共同使用 A 的笔记，项目 B 看不到。普通会话另有共同的个人记忆区。服务地址或模型名称不决定记忆归属。</li>
+<li><strong>检索和选择。</strong> 在相同项目开新会话，选择自研引擎，搜「金额」，勾选这一条。搜索在本机进行。<code>agent.ts:133–135</code> 用所选 ID 从当前范围取回文本。不存在或跨范围的 ID 会被拒绝。</li>
+<li><strong>放进模型请求。</strong> <code>context.ts:62</code> 把所选内容放进用户消息的 <code>memories</code> 字段。<code>agent.ts:122</code> 要求按参考笔记处理，权限仍由本机工具和审批代码控制。确认框显示本轮记忆数量、开头及长度。一次授权可能在本轮的多次模型请求中重复携带。</li>
+<li><strong>更新和删除。</strong> 编辑会产生新 ID，旧勾选不能自动授权新版。删除需要本机确认。删除只影响之后的选择，无法撤回发给服务的内容，也不擦除已保存回答里出现过的事实。</li>
+</ol>
+<p>本机路径为 <code>&lt;应用数据目录&gt;/memories.json</code>。这份文件是明文，采用本机文件权限保护。不要在其中记密码、API Key 或敏感个人资料。代码同步不会把这个应用数据目录复制到另一台电脑。服务商会看到你确认发送的内容。</p>
+<h3>Pi 中有什么类似机制？</h3>
+<p>读 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/resource-loader.ts#L262">resource-loader.ts:262</a> 的项目上下文文件加载，再读 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L1854">agent-session.ts:1854</a> 和 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/system-prompt.ts#L191">system-prompt.ts:191</a>。这里能看到项目约定如何被加载进系统提示。Pi 的会话归档、压缩摘要、项目文件各有用途。Code Desk 本版的长期记忆采用你亲自维护的笔记，不会自动扫描项目说明或从任意回答提炼公司规范。</p>
+<h2>6. 一遍不花模型额度的练习</h2>
+<ol>
+<li>先退出旧版，打开 0.4.0。选择「自研引擎」，点「上下文与记忆」。预览会在本机读取你已引用的文件范围，无需请求模型。</li>
+<li>在有较长回答的会话勾选几轮历史。比较 4K 和 64K 两种设置下的预计输入和摘录数量。若都是短问答，数字可能不变。勾选「优先摘录」后展开较长的一轮，检查哪些证据还在。</li>
+<li>在长期记忆中保存一条无敏感信息的示例笔记。观察保存、勾选两个动作对预算的不同影响。保存只改变本机记录，勾选才把它计入本轮输入。</li>
+<li>新建同一项目的会话。默认会回到 Pi，切到自研引擎后能搜到这条笔记，勾选数为零。切到另一个项目时，这条笔记不应出现在列表中。完成后可删除示例笔记。全程无需点发送。</li>
+</ol>
+<p>想继续观察工具回填，可以授权 <code>src/context.ts</code> 并选择「制定计划」，再提出下面的请求。只有确认发送时才会调用模型，可能产生费用。</p>
+<blockquote>
+<p>请先用 search_source 搜索 fitToolResults，再用 read_source 读取它的实现。请说明哪些消息会被压缩、哪几行保留了调用 ID、超出预算时在哪里停止。列出路径和行号，不生成差异。</p>
+</blockquote>
+<p>最后检查「执行记录」。如果模型分两次请求工具，再用第三次请求作答，记录里会有三行。如果模型把两次调用放在同一条回答里，可能只有两行。不要预先假设调用次数。</p>
+</main>
+<footer class="meta wrap"><a href="../../">← 教程首页</a><a href="#top">回到开头 ↑</a><a href="../../credits/">源码版本与许可</a></footer></body></html>

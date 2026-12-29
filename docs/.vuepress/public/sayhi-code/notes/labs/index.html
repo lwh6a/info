@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>SayHi Code · 原项目课程与设计提案 · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css"></head>
+<body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
+<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#labs/base">查看对应动图 ↗</a></nav><h1>SayHi Code · 原项目课程与设计提案</h1>
+<blockquote>
+<p>这是项目演进资料，保留原编号、当时的优先级和实现计划。这里的原 04 是项目选修，原 14–24 为当时的提案。通用学习顺序见<a href="../map/">新大纲</a>，也可以打开<a href="../../atlas/#labs/base">新旧编号对照</a>。</p>
+</blockquote>
+<p><a href="../../atlas/#grow/01">从一个循环逐层搭建</a>　·　<a href="../../atlas/#labs/base">按需求选课</a>　·　<a href="../../atlas/#next/14">看后续路线</a>　·　<a href="../../credits/">回到源码导读</a></p>
+<h2>两个引擎如何分工</h2>
+<p><a href="../../atlas/#engines/both/2">并排对照</a>　·　<a href="../../atlas/#engines/desk/2">只看自研</a>　·　<a href="../../atlas/#engines/pi/2">只看 Pi</a></p>
+<p>新建普通会话或项目草稿时，输入区默认选中「Pi 引擎」。选择「自研引擎」可使用任务规划。课件切换只改变阅读视角，应用实际采用的引擎见每轮回答下的「执行记录」。</p>
+<table>
+<thead>
+<tr>
+<th>跟踪同一个 <code>search_source</code></th>
+<th>自研引擎</th>
+<th>Pi 引擎</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../../atlas/#engines/both/2">谁控制下一轮</a></td>
+<td><code>runDeskCore</code> 中的 <code>while</code></td>
+<td><code>runPiEngine</code> 进入 <code>Agent.prompt</code>，再到 <code>runAgentLoop</code></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#engines/both/4">谁发请求</a></td>
+<td>自研 Core 调用 <code>stream</code></td>
+<td>Pi 通过 <code>streamFn</code> 调用同一通信函数</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#engines/both/7">谁调用本机工具</a></td>
+<td><code>executeTool</code></td>
+<td><code>executePreparedToolCall</code></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#engines/both/10">谁追加结果</a></td>
+<td>自研循环逐条追加</td>
+<td>Pi 循环接收批次后追加</td>
+</tr>
+</tbody>
+</table>
+<p>两种引擎都用 Pi AI 通信，都在本机执行 SayHi Code 提供的工具。课件用同一例子对照，一轮会话只运行选中的引擎。</p>
+<p><a href="../../atlas/#grow/05">逐层搭建</a>的菜单按课号从 01 排到 13，箭头和播放键按搭建步骤前进。先让循环调用工具，再接入自研 Core 与上下文预算，所以第 4 步是第 05 课。第 03 课的 MCP 和 Skill 属于按需扩展。</p>
+<h2>Pi 内部 · 同一个例子的九个观察位置</h2>
+<p>SayHi Code 是研发 Agent，SayHi AI 是管理平台。桌面客户端直接调用 Pi Agent 或自研 Core，两条路径都用 Pi AI。平台的 Java Worker 通过 RPC 驱动 Pi 会话。下表中最后一项供阅读调度器源码时对照。</p>
+<table>
+<thead>
+<tr>
+<th>想弄懂的问题</th>
+<th>原理动图</th>
+<th>同一步源码</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>为什么问一次，模型却收到了两次请求？</td>
+<td><a href="../../atlas/#pi/loop/4">一问两轮</a></td>
+<td><a href="../../atlas/#pi/loop/4/code">runLoop</a></td>
+</tr>
+<tr>
+<td>prompt() 之前，Pi 手里已经有什么？</td>
+<td><a href="../../atlas/#pi/entry/8">启动与上下文</a></td>
+<td><a href="../../atlas/#pi/entry/8/code">Agent.runPromptMessages</a></td>
+</tr>
+<tr>
+<td>哪一层把工具变成模型能读懂的请求？</td>
+<td><a href="../../atlas/#pi/ai/7">模型通信</a></td>
+<td><a href="../../atlas/#pi/ai/7/code">buildParams</a></td>
+</tr>
+<tr>
+<td>谁把字符串 search_source 变成 execute()？</td>
+<td><a href="../../atlas/#pi/tool/7">工具分派</a></td>
+<td><a href="../../atlas/#pi/tool/7/code">executePreparedToolCall</a></td>
+</tr>
+<tr>
+<td>为什么屏幕出现文字时，消息还没写进历史？</td>
+<td><a href="../../atlas/#pi/events/7">流式事件</a></td>
+<td><a href="../../atlas/#pi/events/7/code">Agent.processEvents</a></td>
+</tr>
+<tr>
+<td>这一轮结束以后，Pi 为什么还在工作？</td>
+<td><a href="../../atlas/#pi/stop/6">继续与停止</a></td>
+<td><a href="../../atlas/#pi/stop/6/code">runLoop</a></td>
+</tr>
+<tr>
+<td>SayHi AI 的 Worker 如何驱动另一个进程里的 Pi？</td>
+<td><a href="../../atlas/#pi/rpc/9">平台与 RPC</a></td>
+<td><a href="../../atlas/#pi/rpc/9/code">AgentSession._emitAgentSettled</a></td>
+</tr>
+<tr>
+<td>Pi 如何保留会话记录，又缩短下一次模型输入？</td>
+<td><a href="../../atlas/#pi/session/3">会话与压缩</a></td>
+<td><a href="../../atlas/#pi/session/3/code">shouldCompact</a></td>
+</tr>
+<tr>
+<td>Pi 怎样让可以执行的任务继续推进？</td>
+<td><a href="../../atlas/#pi/runtime/5">后台调度</a></td>
+<td><a href="../../atlas/#pi/runtime/5/code">TaskScheduler.#reserve</a></td>
+</tr>
+</tbody>
+</table>
+<p>先比较<a href="../../atlas/#pi/loop/4">首轮请求搜索</a>和<a href="../../atlas/#pi/direct/4">首轮直接回答</a>，两次都只发送一个问题。自动播放在双引擎处选择 Pi 分支，在 RPC 处按正常收尾推进。点未经过的步骤可对照自研入口或会话重试。</p>
+<h2>接下来先学什么</h2>
+<p>下一课建议做 <strong>第 14 课 · 运行追踪与回放</strong>。第 13 课里我们能解释 Pro 掉线后 Air 何时接管。再往前走一步，给你一张实际卡住的工单，你怎样从记录中找出最后一次成功操作、当时的持有人，以及能否安全重试？</p>
+<p>第 14–24 课属于建议规划。下表按个人开发、需要后台运行和审批改代码来定优先级。<strong>P0</strong> 表示这条路线优先学，<strong>P1</strong> 表示需求出现时加入，<strong>P2</strong> 表示可以后置。课号用于定位，先后依赖看具体目标。</p>
+<table>
+<thead>
+<tr>
+<th>后续课</th>
+<th>优先级</th>
+<th>需求</th>
+<th>增加什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../../atlas/#next/14">14 运行追踪与回放</a></td>
+<td>P0</td>
+<td>J42 卡在哪里，哪一代 Worker 做了什么？</td>
+<td>统一工单、执行代次和调用的关联标识，记录脱敏事件，按序回放。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#next/15">15 工具级恢复与幂等</a></td>
+<td>P0</td>
+<td>外部操作成功，但回执没保存，重启后还能再做吗？</td>
+<td>进一步为一次工具动作保存稳定意图、执行回执和对账状态。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#next/16">16 调度、并发与取消</a></td>
+<td>P0</td>
+<td>长任务占着 Worker，紧急任务如何进入？</td>
+<td>加入优先级、并发上限、排队回压和关联子步骤取消。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#next/17">17 工具权限与隔离</a></td>
+<td>P0</td>
+<td>同样一个命令，什么情况下可以读取、写入或访问网络？</td>
+<td>把动作分级、授权决策与执行环境限制分别落实。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#next/18">18 隔离工作区与安全回退</a></td>
+<td>P0</td>
+<td>生成补丁期间，同事改了同一个文件怎么办？</td>
+<td>给任务独立工作区，提交前做基线比对，保存可审阅的反向变更。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#next/19">19 验收与回归评估</a></td>
+<td>P0</td>
+<td>这次审查看上去通过了，下一版换模型后还可靠吗？</td>
+<td>给多版本共用一组有依据的样本、验收标准和失败归因。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#next/20">20 仓库索引与代码检索</a></td>
+<td>P1</td>
+<td>从接口一路追到状态变化，怎么少读无关文件？</td>
+<td>增加按版本更新的符号索引、引用关系和可追溯的证据定位。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#next/21">21 模型路由与成本预算</a></td>
+<td>P1</td>
+<td>哪些请求最耗额度，失败后能否切换模型？</td>
+<td>给不同任务选择获准的模型，统一记录预算预留、实际用量与中断。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#next/22">22 接入 MCP 与 Skill</a></td>
+<td>P2</td>
+<td>如何把第 03 课的外部检索工具接进 SayHi Code？</td>
+<td>接入受信服务的工具发现、命名映射、调用和方法按需加载。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#next/23">23 多 Agent 编排进阶</a></td>
+<td>P2</td>
+<td>产品定义变化后，已经完成的工作里哪些需要重做？</td>
+<td>将明确的任务依赖、产物版本、失败范围和汇合条件做成图。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#next/24">24 研发 Agent 中台</a></td>
+<td>P2</td>
+<td>多个项目如何共用专家、队列和治理策略？</td>
+<td>把身份与版本、项目权限、运行记录、用量和发布策略统一管理。</td>
+</tr>
+</tbody>
+</table>
+<p>先把一次运行看清楚，再把中断后的下一步做对。随后限制动作范围、保护工作区、核对交付。等单个 Agent 已经稳定，而且看得见实际的并行需求，再引入复杂的编排。第 23 课从第 09 课已有的顺序和并行两种协作方式继续，解决上游变化后哪些分支需要重做。</p>
+<h2>第 01–04 课哪些部分重复了</h2>
+<p>四课都用了同一个订单检索例子。第 01 和 04 课重复展示循环，第 02 和 04 课重复展示工具声明、分发和结果回填，第 03 课开头又跟了一遍内置工具。建议把 01、02、04 串成一次实验，把 03 留在需要接入外部能力时看。</p>
+<table>
+<thead>
+<tr>
+<th>读到哪</th>
+<th>这次只看一个问题</th>
+<th>可以跳过什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../../atlas/#run/01">01 整个循环</a></td>
+<td>发了一条消息，为什么模型被请求两次？</td>
+<td>先把搜索当作一个动作，跳过参数校验。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/02">02 放大工具调用</a></td>
+<td>谁按 search_source 找到方法，谁用 call_1 配对？</td>
+<td>不用再从输入和退出条件开始。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/04">04 更换循环实现</a></td>
+<td>把执行引擎切到 Desk 后，哪几行接手了 Pi 的工作？</td>
+<td>重点对照两个实现，沿用前面的工具协议。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/03">03 扩展分支</a></td>
+<td>应该内置检索、连接外部服务，还是给出工作方法？</td>
+<td>直接看两个执行入口和 Skill 的作用时机。</td>
+</tr>
+</tbody>
+</table>
+<p>同一个例子只跟一个调用。用户问“订单在哪一行变成已支付”。模型第一次返回工具调用，名字是 <code>search_source</code>，本次调用编号是 <code>call_1</code>，参数是 <code>keyword = setStatus</code>。本地在授权快照里查到示例行 <code>OrderService.java:87</code>。Core 把这行证据和原编号写回消息列表。模型第二次看到证据，才给出回答。<strong>一个用户请求、两次模型请求、一次工具执行。</strong> 如果第一次就能直接作答，工具次数为零。</p>
+<h3>同一条搜索，哪里不同</h3>
+<p><a href="../../atlas/#run/story">按同一个调用编号对照两种引擎</a>　·　<a href="../../atlas/#run/story/6">直接定位到按名分发</a>　·　<a href="../../atlas/#run/story/10">直接定位到结果回填</a></p>
+<p>先播放原理动图，再切到“源码地图”。停在第 7 步，对比 <a href="../../atlas/#run/story/7/code">Pi 的 execute</a> 和 <a href="../../atlas/#run/story/7/desk">自研引擎的 execute</a>。切换引擎只改变讲解视角，不会启动程序。下面的行号均来自这次课件所用版本。</p>
+<table>
+<thead>
+<tr>
+<th>同一个动作</th>
+<th>Pi 路径</th>
+<th>Desk 路径</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>怎么启动</td>
+<td><code>src/pi-engine.ts:29</code> 调用 <code>agent.prompt</code></td>
+<td><code>src/agent.ts:400</code> 调用 <code>runDeskCore</code></td>
+</tr>
+<tr>
+<td>怎么请求模型</td>
+<td><code>agent-loop.ts:251</code> 等模型响应</td>
+<td><code>agent-core.ts:71</code> 请求，76 行取完整消息</td>
+</tr>
+<tr>
+<td>谁来判断动作</td>
+<td><code>agent-loop.ts:268</code> 提取 <code>toolCall</code></td>
+<td><code>agent-core.ts:83</code> 执行相同判断</td>
+</tr>
+<tr>
+<td>如何找到工具</td>
+<td><code>agent-loop.ts:725</code> 取名称</td>
+<td><code>agent-core.ts:130</code> 取名称</td>
+</tr>
+<tr>
+<td>到底谁执行</td>
+<td><code>agent-loop.ts:835</code> 调本机方法</td>
+<td><code>agent-core.ts:140</code> 调同一方法</td>
+</tr>
+<tr>
+<td>真正查找代码</td>
+<td>两条路径都进入 <code>src/agent.ts:82</code></td>
+<td>同一份已授权快照，同一个关键词</td>
+</tr>
+<tr>
+<td>结果怎样回到模型</td>
+<td><code>agent-loop.ts:936</code> 配对，284 行回填</td>
+<td><code>agent-core.ts:114–117</code> 配对并追加消息</td>
+</tr>
+</tbody>
+</table>
+<p>可以看到，工具声明、调用名称和调用编号是三样东西。声明回答“能做什么”，名称回答“找哪个方法”，编号回答“这份结果属于哪一次请求”。</p>
+<p>另有三处很容易混淆。</p>
+<ul>
+<li><strong>05 与 06</strong>　上下文决定本次请求装什么，记忆决定哪些信息能跨到下一次。记住一条规则不代表每次都发送。</li>
+<li><strong>07 与 08</strong>　定位到代码可以完成规划。写入、编译和业务验收分别需要自己的证据。</li>
+<li><strong>09、12 与 13</strong>　编排决定谁做哪一部分，Runtime 负责何时执行与中断后如何继续，集群负责哪台机器当前有权提交。同一种角色也能在两台机器间接力。</li>
+</ul>
+<h2>先按需求选课</h2>
+<p>默认路线是 <strong>01 → 02 → 04 → 05 → 08 → 12</strong>。有两台 Mac 需要交接时再读 <strong>13</strong>。一个角色也会遇到排队、超时、重启和重复外发，所以先学 Runtime。只有多份任务确实能分开，或需要不同岗位长期协同时，再优先学 09 和 10。</p>
+<p>下面按学习收益排课。只要开放真实写入或外发，范围校验与授权都要先有，不能因为相关进阶课靠后就跳过这些检查。</p>
+<table>
+<thead>
+<tr>
+<th>目标</th>
+<th>现在先看</th>
+<th>下一批重点</th>
+<th>取舍</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../../atlas/#labs/base">个人研发助手</a></td>
+<td><a href="../../atlas/#run/01">01</a> → <a href="../../atlas/#run/02">02</a> → <a href="../../atlas/#run/04">04</a> → <a href="../../atlas/#run/05">05</a> → <a href="../../atlas/#run/08">08</a> → <a href="../../atlas/#run/12">12</a></td>
+<td><a href="../../atlas/#next/14">14</a> → <a href="../../atlas/#next/15">15</a> → <a href="../../atlas/#next/16">16</a> → <a href="../../atlas/#next/17">17</a> → <a href="../../atlas/#next/18">18</a> → <a href="../../atlas/#next/19">19</a></td>
+<td>先用一台机器、一个 Agent 跑清楚全程。需要接力时加第 13 课。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#labs/read">只读项目</a></td>
+<td><a href="../../atlas/#run/01">01</a> → <a href="../../atlas/#run/02">02</a> → <a href="../../atlas/#run/04">04</a> → <a href="../../atlas/#run/05">05</a></td>
+<td><a href="../../atlas/#next/14">14</a> → <a href="../../atlas/#next/20">20</a></td>
+<td>如果直接采用 Pi 执行引擎，第 04 课只需读切换点。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#labs/edit">改代码与验收</a></td>
+<td><a href="../../atlas/#run/01">01</a> → <a href="../../atlas/#run/02">02</a> → <a href="../../atlas/#run/04">04</a> → <a href="../../atlas/#run/05">05</a> → <a href="../../atlas/#run/08">08</a></td>
+<td><a href="../../atlas/#next/14">14</a> → <a href="../../atlas/#next/17">17</a> → <a href="../../atlas/#next/18">18</a> → <a href="../../atlas/#next/19">19</a></td>
+<td>单个文件可先不拆任务。多文件交付建议把 07 放到 08 之前。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#labs/runtime">单机后台</a></td>
+<td><a href="../../atlas/#run/01">01</a> → <a href="../../atlas/#run/02">02</a> → <a href="../../atlas/#run/04">04</a> → <a href="../../atlas/#run/05">05</a> → <a href="../../atlas/#run/12">12</a></td>
+<td><a href="../../atlas/#next/14">14</a> → <a href="../../atlas/#next/15">15</a> → <a href="../../atlas/#next/16">16</a></td>
+<td>第 12 课的待办清点直接执行本机函数。只有已授权模型步骤会进入 Core。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#labs/cluster">Pro 与 Air 接力</a></td>
+<td><a href="../../atlas/#run/01">01</a> → <a href="../../atlas/#run/02">02</a> → <a href="../../atlas/#run/04">04</a> → <a href="../../atlas/#run/05">05</a> → <a href="../../atlas/#run/12">12</a> → <a href="../../atlas/#run/13">13</a></td>
+<td><a href="../../atlas/#next/14">14</a> → <a href="../../atlas/#next/15">15</a> → <a href="../../atlas/#next/16">16</a></td>
+<td>先学单机恢复，再学租约。两台机器可以协同执行同一种角色。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#labs/events">主动值守</a></td>
+<td><a href="../../atlas/#run/01">01</a> → <a href="../../atlas/#run/02">02</a> → <a href="../../atlas/#run/04">04</a> → <a href="../../atlas/#run/05">05</a> → <a href="../../atlas/#run/09">09</a> → <a href="../../atlas/#run/10">10</a> → <a href="../../atlas/#run/11">11</a></td>
+<td><a href="../../atlas/#next/14">14</a> → <a href="../../atlas/#next/16">16</a> → <a href="../../atlas/#next/17">17</a></td>
+<td>若只需要本机提醒，可以单读 11 的基线和去重。现有值守随桌面退出而停止。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#labs/team">多岗位小组</a></td>
+<td><a href="../../atlas/#run/01">01</a> → <a href="../../atlas/#run/02">02</a> → <a href="../../atlas/#run/04">04</a> → <a href="../../atlas/#run/05">05</a> → <a href="../../atlas/#run/07">07</a> → <a href="../../atlas/#run/08">08</a> → <a href="../../atlas/#run/09">09</a> → <a href="../../atlas/#run/10">10</a></td>
+<td><a href="../../atlas/#next/14">14</a> → <a href="../../atlas/#next/19">19</a> → <a href="../../atlas/#next/23">23</a></td>
+<td>临时开发小组读到 09 即可。固定身份、资料和群里插话再加 10。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#labs/extensions">接入外部能力</a></td>
+<td><a href="../../atlas/#run/01">01</a> → <a href="../../atlas/#run/02">02</a> → <a href="../../atlas/#run/04">04</a> → <a href="../../atlas/#run/05">05</a> → <a href="../../atlas/#run/03">03</a></td>
+<td><a href="../../atlas/#next/14">14</a> → <a href="../../atlas/#next/17">17</a> → <a href="../../atlas/#next/22">22</a></td>
+<td>第 03 课讲边界。第 22 课计划把发现、注册与授权真正接进 SayHi Code。</td>
+</tr>
+</tbody>
+</table>
+<h2>已讲 13 课与源码入口</h2>
+<p>点击课名直接看图。每一步都能在同一页看到样例数据、源码原句、行号和中文说明。最右侧链接保留原课的版本与讲解，方便深入查阅。</p>
+<table>
+<thead>
+<tr>
+<th>模块回放</th>
+<th>默认优先级</th>
+<th>为什么加</th>
+<th>学完要能说明</th>
+<th>原讲义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../../atlas/#run/01">01 Agent Loop</a></td>
+<td>P0</td>
+<td>输入一条需求，为什么模型会被问两次？</td>
+<td>给出一次搜索和一次直接作答的请求次数。</td>
+<td><a href="../lab-01/">原课 01</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/02">02 工具调用</a></td>
+<td>P0</td>
+<td>模型提到搜索，本机何时才真的动手？</td>
+<td>能从 call_1 追到本地 execute，再找到配对结果。</td>
+<td><a href="../lab-02/">原课 02</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/04">04 自研 Agent Core</a></td>
+<td>P0</td>
+<td>想自己控制循环，模型通信还要重写吗？</td>
+<td>能指出切换引擎时改变的循环和复用的通信层。</td>
+<td><a href="../lab-04/">原课 04</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/05">05 上下文工程</a></td>
+<td>P0</td>
+<td>历史和工具输出塞满窗口怎么办？</td>
+<td>能解释哪些内容保留、哪些摘录、何时停止。</td>
+<td><a href="../lab-05/">原课 05</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/08">08 审查、审批与验收</a></td>
+<td>P0</td>
+<td>两个模型都说可以，谁决定能否改文件？</td>
+<td>能指出错误候选在哪一步被挡下，编译证据如何参与验收。</td>
+<td><a href="../lab-08/">原课 08</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/12">12 单机 Agent Runtime</a></td>
+<td>P0</td>
+<td>退出桌面后，任务由谁继续？</td>
+<td>能根据 queued、running、sending 和 draft 判断下一步。</td>
+<td><a href="../lab-12/">原课 12</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/13">13 分布式 Runtime</a></td>
+<td>P1</td>
+<td>Pro 暂停后，Air 能接哪一步？</td>
+<td>能解释 Pro 恢复后为何不能覆盖 Air 已领走的任务。</td>
+<td><a href="../lab-13/">原课 13</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/06">06 长期记忆</a></td>
+<td>P1</td>
+<td>新会话如何记住项目约定，又避免带错？</td>
+<td>同一条金额规则用于相关问题，遇到冲突先确认。</td>
+<td><a href="../lab-06/">原课 06</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/07">07 任务规划与进度</a></td>
+<td>P1</td>
+<td>多文件改动如何分解，找到代码算完成吗？</td>
+<td>能区分已定位、已写入、已验收。</td>
+<td><a href="../lab-07/">原课 07</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/03">03 工具、MCP 与 Skill</a></td>
+<td>P2</td>
+<td>自己的检索能用了，何时需要外部工具或团队方法？</td>
+<td>能指出谁执行搜索、谁提供规则、谁批准范围。</td>
+<td><a href="../lab-03/">原课 03</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/09">09 多 Agent 编排</a></td>
+<td>P2</td>
+<td>何时值得把需求拆给不同角色？</td>
+<td>分工无遗漏，同一文件只有一个开发角色，合并后复核。</td>
+<td><a href="../lab-09/">原课 09</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/10">10 常驻团队与讨论</a></td>
+<td>P2</td>
+<td>如何让产品、开发、复核保留各自身份并接受插话？</td>
+<td>能说明群消息、角色记忆和任务状态分别由谁维护。</td>
+<td><a href="../lab-10/">原课 10</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/11">11 事件驱动与值守</a></td>
+<td>P1</td>
+<td>没有人发消息时，谁发现新增待办？</td>
+<td>能区分首次基线、重复通知、需人决定与退出停止。</td>
+<td><a href="../lab-11/">原课 11</a></td>
+</tr>
+</tbody>
+</table>
+<h2>读总图时，先跟三种循环</h2>
+<h3>一张图分清入口、循环和交付</h3>
+<p><a href="../../atlas/#labs/base">播放本节流程图 →</a></p>
+<p>一起看图时要分清三条路径。普通检索会回来再问一次模型。候选通过检查后等待人工审批。获准的后台模型步骤使用独立上下文，不装入前台文件工具。图中的虚线表示 Pi 扩展示例。Skill 作为方法说明参与提示组织。</p>
+<p><strong>试着在不同地方按下暂停。</strong> <a href="../../atlas/#run/12/8">第 12 课第 8 步</a> 看预留状态，下一步看真正外发。点“中断恢复”切换五种情形。<a href="../../atlas/#run/13/9">第 13 课第 9 步</a> 看旧节点的回执为何会被拒绝。两个例子都不需要启动真实进程。</p>
+<h3>读图顺序</h3>
+<ol>
+<li><strong>模型循环</strong>　<a href="../../atlas/#run/04">runDeskCore</a> 发起本轮请求，等完整消息，检查工具调用，执行并回填结果，最后继续请求或结束。需要历史、记忆、任务清单或审查时，把模块接到相应位置。</li>
+<li><strong>工作进程循环</strong>　<a href="../../atlas/#run/12">runRuntime</a> 在模型循环外面。它查到期任务、领取、执行一个可提交步骤、写回状态，再找下一项。只读清点不需要模型，方案与复核才调用 Core。</li>
+<li><strong>跨机领取与续租</strong>　<a href="../../atlas/#run/13">runClusterWorker</a> 在每台电脑上运行。共享队列记录任务状态，Worker 拉取和续租。比较 <a href="../../cluster/#take/map/5">J42 过期后重领</a> 与 <a href="../../cluster/#lost/flow/4">J44 请求结果不明</a>。前者允许合格节点接手，后者先等人确认。</li>
+</ol>
+<p>桌面值守、单机后台、双机队列有各自的入口。总图的连接表示调用或数据依赖，每次任务只走与其类型和授权有关的路径。当前双机练习不跨机器改文件。队列放在 Air 的方案要求 Air 在线。</p>
+<h2>第 14 课的预习题</h2>
+<p>看第 13 课的 J42。Pro 第 4 秒续租成功，第 20 秒 Air 重领，第 21 秒旧代尝试提交。如果只看最终的 done，你能区分“Pro 从未领取”和“Pro 执行过，后来被接管”吗？</p>
+<p>设计目标是保留工单、步骤、执行代次、事件顺序及核对结果。现有队列历史能记录领取和完成等状态，成功续租和被拒绝的旧回执并不都会写入 history。第 14 课计划补齐这些观察点，区分原始事实和推演，同时避免把正文、原始参数和凭据直接带进追踪记录。</p>
+<h2>版本与阅读范围</h2>
+<p>新图统一对照 SayHi Code 0.12.2 与 Pi 1.10.0（23b38e6）。原课 01–03 使用 Code Desk 0.2.2，第 04 课使用 0.3.0，此后逐课演进，原始行号按当时的版本保留。新图中的文件片段取自对应版本，订单文件名、调用编号和时间线都是教学示例。虚线或标为“拟议”的内容用于说明可选能力和设计方向。</p>
+<p>两台 Mac 都可从 <code>/sayhi-code/atlas/</code> 打开。无需启动桌面、后台节点或真实模型。流程图、代码和中文解说内嵌在同一份资料中。</p>
+<h2>用一个页面读完一课</h2>
+<p>在浏览器里收藏<a href="../../atlas/#labs/base">课程大纲</a>。同一份文件更新后，按 ⌘R 就能重新读取本机课件。另一台电脑要等文件同步完成。想记住某一步，可以单独收藏该步地址。</p>
+<ol>
+<li><strong>本课解决什么</strong>　从标题旁的问题和例子开始。“所在位置”展示它和相邻模块的关系，“全局图”可回到整套架构。</li>
+<li><strong>一步步怎么运行</strong>　在“原理动图”里按播放或左右箭头。每一列代表一个参与者，回折箭头表示内部处理。看同一字段在执行前后怎么变，再用“模块连线”观察数据走向。</li>
+<li><strong>为什么这样走</strong>　先猜另一个条件会把流程带到哪里，再展开判断。遇到 A、B 两条可选路线时分别读，实际只走选中的那一条。</li>
+<li><strong>落实到哪段源码</strong>　切到“源码地图”，同一步会标出所在函数、关键表达式、文件和行号。菱形标明判断点。连线用于串起讲解，也可能经过回调、不同请求或下一次领取。示例中的时间、消息和任务状态用于教学推演。</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>想看清的问题</th>
+<th>原理动图</th>
+<th>同一步源码</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>一次提问为什么会问模型两次？</td>
+<td><a href="../../atlas/#run/01/6">带证据再问</a></td>
+<td><a href="../../atlas/#run/01/6/code">同一个发送点</a></td>
+</tr>
+<tr>
+<td>模型怎么让本机执行工具？</td>
+<td><a href="../../atlas/#run/02/6">传递 call_1</a></td>
+<td><a href="../../atlas/#run/02/6/code">调用 prepared.tool.execute</a></td>
+</tr>
+<tr>
+<td>预留请求之后如果中断会怎样？</td>
+<td><a href="../../atlas/#run/12/8">先记录 sending</a></td>
+<td><a href="../../atlas/#run/12/8/code">预留事务</a>与<a href="../../atlas/#run/12/8/recovery-2">中断恢复</a></td>
+</tr>
+<tr>
+<td>为什么 Pro 回来后不能提交旧答案？</td>
+<td><a href="../../atlas/#run/13/9">比较两代回执</a></td>
+<td><a href="../../atlas/#run/13/9/code">核对租约</a></td>
+</tr>
+</tbody>
+</table>
+</main>
+<footer class="meta wrap"><a href="../../">← 教程首页</a><a href="#top">回到开头 ↑</a><a href="../../credits/">源码版本与许可</a></footer></body></html>

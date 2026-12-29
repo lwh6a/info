@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>实战 1 · 一次发送，为什么模型会被调用两次？ · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css"></head>
+<body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
+<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/01">查看对应动图 ↗</a></nav><div class="check">项目实战 01 · 本文保留当时的版本和旧称 Code Desk。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 1 · 一次发送，为什么模型会被调用两次？</h1>
+<p>先在 IDEA 里收起 <code>apps</code>，打开 <code>packages/agent/src/agent-loop.ts</code>。搜索 <code>async function runLoop(</code>，停在第 172 行。第一次只跟着下面的例子读一条成功路径。</p>
+<p>文中用 Code Desk 0.2.2 和 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts">Pi v1.10.0</a> 对照。你打开的 <a href="https://github.com/earendil-works/pi/blob/7265d7dd9656/packages/agent/src/agent-loop.ts">pi 开发分支</a> 在本次下载的版本中，主循环行号相同。两个版本的 <code>agent.ts</code> 行号略有差异，优先按方法名定位。</p>
+<h2>先认清三个文件</h2>
+<table>
+<thead>
+<tr>
+<th>在 IDEA 里打开</th>
+<th>它解决的问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Code Desk 的 <code>src/agent.ts</code></td>
+<td>这次任务能用哪个模型、哪些工具，什么时候强制停止？</td>
+</tr>
+<tr>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts">Pi 的 agent.ts</a></td>
+<td>如何把一次输入变成运行中的任务，怎样维护状态、通知监听者？</td>
+</tr>
+<tr>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts">Pi 的 agent-loop.ts</a></td>
+<td>模型回答之后，是运行工具、再问一次，还是结束？</td>
+</tr>
+</tbody>
+</table>
+<p>先跳过 <code>packages/coding-agent</code>。Code Desk 直接使用 <code>@earendil-works/pi-agent-core</code> 的 <code>Agent</code> 类。完整 Pi 编程助手有自己的 CLI 和会话管理层，等理解循环后再看。</p>
+<h2>第一次阅读只追四个动作</h2>
+<p>假设在 Code Desk 中选择了 <strong>制定计划</strong>，授权读取 <code>OrderService.java</code>，提问「订单在哪一行变成已支付？给出防止重复处理的计划。」下面的 Java 文件、行号和模型回复都是教学示例。</p>
+<h3>1. 把任务交给 Pi</h3>
+<p>Code Desk 的 <code>src/agent.ts</code> 从第 193 行开始选择工具，第 198 行创建 <code>Agent</code>，第 235 行启动任务。</p>
+<pre><code class="language-ts">await agent.prompt(run.prompt);
+</code></pre>
+<p>你在 Java 项目里可能把这种用法叫作传入回调。Code Desk 把 <code>streamFn</code> 和工具的 <code>execute</code> 函数交给 Pi。Pi 决定调用时机，Code Desk 决定每次调用实际做什么。</p>
+<p>沿 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts#L382">Agent.prompt</a> → <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts#L441">runPromptMessages</a> → <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L111">runAgentLoop</a> → <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L172">runLoop</a> 往下读。源码第 47 行也有一个叫 <code>agentLoop</code> 的函数，它提供另一种事件流入口。沿 Code Desk 的调用路径可以先跳过它。</p>
+<p>此时 <code>currentContext.messages</code> 里有系统说明和用户消息。系统消息含工具声明。用户消息由 Code Desk 的 <code>preparePrompt</code> 组装，包含需求、勾选的历史和代码节选等。这里为了便于阅读只显示需求。</p>
+<h3>2. 第一次请求模型</h3>
+<p>在 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L192">第 192 行</a>，<code>hasMoreToolCalls</code> 初始为 <code>true</code>，保证第一次进入内层循环。这时模型还没返回任何工具调用。</p>
+<p>到 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L251">第 251 行</a>，Pi 调用 <code>streamAssistantResponse</code>。它在 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L412">第 412 行</a> 回调 Code Desk 的 <code>streamFn</code>。切到 Code Desk 的 <code>src/agent.ts</code> 第 204–212 行，可以看到 <code>++steps</code> 和 <code>streamSimple(...)</code>。</p>
+<p>假设模型请求检索 <code>setStatus</code>。下面是 Pi 内部助手消息的内容片段。</p>
+<pre><code class="language-json">{ &quot;type&quot;: &quot;toolCall&quot;, &quot;id&quot;: &quot;call_1&quot;, &quot;name&quot;: &quot;search_source&quot;, &quot;arguments&quot;: { &quot;keyword&quot;: &quot;setStatus&quot; } }
+</code></pre>
+<p>模型只给出了工具名称和参数。此时检索还没有发生。<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L268">第 268 行</a> 从 <code>message.content</code> 里筛选所有 <code>toolCall</code>。同一条回复也可以同时含有文字和多个工具请求。</p>
+<h3>3. 执行工具，把结果写回消息列表</h3>
+<p>先在 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L279">第 279 行</a> 进入 <code>executeToolCalls</code>。Code Desk 设置了 <code>toolExecution: 'sequential'</code>，因此 Pi 走<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L529">顺序执行分支</a>。它<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L725">按名字查找工具并校验参数</a>，最终在 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L835">第 835 行</a> 调用 <code>prepared.tool.execute(...)</code>。</p>
+<p>这一步回到 Code Desk 的 <code>src/agent.ts</code> 第 54–69 行。看第 64 行的 <code>line.includes(keyword)</code>。执行检索的是本地 TypeScript 代码，输入仅来自本轮选定范围的文本快照。</p>
+<p>假设命中一行。Pi <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L933">构造工具结果消息</a>，用 <code>toolCallId</code> 对应之前的 <code>call_1</code>。以下字段经过简化。</p>
+<pre><code class="language-json">{
+  &quot;role&quot;: &quot;toolResult&quot;,
+  &quot;toolCallId&quot;: &quot;call_1&quot;,
+  &quot;toolName&quot;: &quot;search_source&quot;,
+  &quot;content&quot;: [{ &quot;type&quot;: &quot;text&quot;, &quot;text&quot;: &quot;OrderService.java:87 order.setStatus(PAID);&quot; }],
+  &quot;isError&quot;: false
+}
+</code></pre>
+<p>回到 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L281">第 281–285 行</a>。最值得停下来的是这两行，分别控制「还问不问」和「下一次能看到什么」。</p>
+<pre><code class="language-ts">hasMoreToolCalls = !executedToolBatch.terminate;
+// 下面这行位于遍历 toolResults 的循环中
+currentContext.messages.push(result);
+</code></pre>
+<p>本例的检索工具没有要求终止，因此 <code>hasMoreToolCalls</code> 变为 <code>true</code>。即使这次检索已经完成，Pi 仍会带着结果再问一次模型。</p>
+<h3>4. 回到同一行，模型看到的内容变了</h3>
+<table>
+<thead>
+<tr>
+<th>观察位置</th>
+<th>消息列表，按先后顺序简写</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第一次到第 251 行</td>
+<td>系统规则 → 用户需求</td>
+</tr>
+<tr>
+<td>第一次到第 268 行</td>
+<td>系统规则 → 用户需求 → 助手请求搜索</td>
+</tr>
+<tr>
+<td>第 284 行执行后</td>
+<td>系统规则 → 用户需求 → 助手请求搜索 → 工具返回第 87 行</td>
+</tr>
+<tr>
+<td>第二次到第 251 行</td>
+<td>上面 4 条消息一起参与下一次模型请求</td>
+</tr>
+<tr>
+<td>第二次到第 268 行</td>
+<td>再加一条助手回复，例如「在第 87 行设置已支付。建议先检查订单当前状态。」</td>
+</tr>
+</tbody>
+</table>
+<p>第二次回复只有文字，<code>toolCalls.length</code> 为 0。<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L271">第 271 行</a> 已将 <code>hasMoreToolCalls</code> 设为 <code>false</code>。没有插话、追问或强制继续时，<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L326">第 326–329 行</a> 退出循环并发出 <code>agent_end</code>。</p>
+<p>这次用户只发了 <strong>1 条需求</strong>，Code Desk 调用了 <strong>1 次 prompt</strong>，Pi 完成了 <strong>2 个 turn</strong>，其中有 <strong>2 次模型请求、1 次工具执行</strong>。在 Code Desk 的「执行记录」里可以看请求数。实际次数取决于模型怎么回答。</p>
+<h2>第二次阅读再看循环的边界</h2>
+<p>把刚才这条路径压缩成 Java 风格的伪代码。为突出数据流，这里省略队列、流式事件、取消、错误处理和多工具批次的终止规则。</p>
+<pre><code class="language-java">while (true) {
+    Reply reply = model.ask(messages);
+    messages.add(reply);
+    if (reply.toolCalls().isEmpty()) break;
+
+    for (ToolCall call : reply.toolCalls()) {
+        Tool tool = allowedTools.get(call.name());
+        ToolResult result = tool.execute(call.arguments());
+        messages.add(result);
+    }
+    if (host.shouldEnd()) break;
+}
+</code></pre>
+<p>回到真实源码。有三个容易混淆的细节。</p>
+<ol>
+<li><strong>两个 while 各自管什么？</strong> <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L192">内层循环</a> 处理工具结果和运行中的插话。内层自然结束后，<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L310">外层循环</a> 检查排队的追问和 <code>finishTurn</code> 要求的继续。Code Desk 当前未接入运行中插话，先看内层就能读懂本例。</li>
+<li><strong>为什么只看到了追加工具结果，没看到追加模型回复？</strong> <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L424">streamAssistantResponse</a> 在流开始时放入临时助手消息，后续更新最后一项，结束时用完整回复替换。第 252 行的 <code>newMessages</code> 另行收集本次新增消息。Code Desk 的 <code>agent.subscribe</code> 在第 221–230 行将文本增量发给界面，用最后一条助手文本作为结果。</li>
+<li><strong>出错时会自动再问吗？</strong> 工具抛出的异常通常会<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L848">变成错误结果</a>，模型可以根据它修正参数。模型回复自身标为 <code>error</code> 或 <code>aborted</code> 时，<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L254">第 254 行</a> 进入结束分支。Code Desk 的 <code>++steps &gt; 10</code> 在第 11 次模型请求发出前阻止继续，这是应用设置的上限。</li>
+</ol>
+<h2>回到自己的客户端</h2>
+<table>
+<thead>
+<tr>
+<th>操作</th>
+<th>Code Desk 源码位置</th>
+<th>对循环的影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>点击发送</td>
+<td><code>src/renderer.tsx</code> 337 → <code>src/preload.cts</code> 18 → <code>src/main.ts</code> 101、169</td>
+<td>选定范围和确认完成后进入 <code>runAgent</code>。</td>
+</tr>
+<tr>
+<td>只问答</td>
+<td><code>src/agent.ts</code> 193</td>
+<td>工具列表为空。常见路径是一次模型请求得到文字。</td>
+</tr>
+<tr>
+<td>制定计划</td>
+<td><code>src/agent.ts</code> 25–72，<code>src/main.ts</code> 189–200</td>
+<td>注册列出范围、读取和检索。首次制定计划时，若仅列出文件或只回答文字，没有记录到有效读取或检索，结果只按问答保存。</td>
+</tr>
+<tr>
+<td>确认计划并生成差异</td>
+<td><code>src/agent.ts</code> 81–89、194、214–219</td>
+<td>新开一次运行，增加 <code>submit_changes</code>。成功收下候选后，<code>finishTurn</code> 请求结束，Pi 在<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L298">第 298 行</a> 退出。</td>
+</tr>
+<tr>
+<td>批准写入</td>
+<td><code>src/main.ts</code> 239–244 → <code>src/changes.ts</code> 147</td>
+<td>由主进程复查并写入已批准的内容。这个步骤无需再问模型。</td>
+</tr>
+</tbody>
+</table>
+<p>Code Desk 每次进入 <code>runAgent</code> 都创建新的 Pi Agent。一次循环内的连续性来自 <code>currentContext.messages</code>。另一次点击发送时，历史由 <code>preparePrompt</code> 根据你勾选的轮次和当前操作重新组装。</p>
+<h2>合上文件前试着预测一次</h2>
+<p>同一条用户需求下，模型第一次要求搜索，第二次要求读取命中行附近的代码，第三次才给出计划。第 251 行、Code Desk 的 <code>streamFn</code> 和第 284 行分别会走几次？</p>
+<p><strong>答案是 3、3、2。</strong> 每次模型请求经过第 251 行和 <code>streamFn</code>，每条工具结果经过第 284 行。若模型在第一次回复里同时请求两个工具，下一次就给出计划，数字会变成 <strong>2、2、2</strong>。Code Desk 依次执行这两个工具，Pi 收齐结果后再请求模型。</p>
+<h2>本次阅读的版本</h2>
+<ul>
+<li><code>&lt;教学目录&gt;/pi-1.10.0</code> 对应提交 <code>23b38e60d350</code>，与本机 Code Desk 所安装依赖的 <code>agent.ts</code> 和 <code>agent-loop.ts</code> 源码一致。</li>
+<li><code>&lt;教学目录&gt;/pi</code> 对应提交 <code>7265d7dd9656</code>。该版 <code>Agent.prompt</code> 实现在第 387 行，调用 <code>runAgentLoop</code> 在第 451 行。固定版本的对应行是 382 和 446。</li>
+</ul>
+<p>在本地工程按文件名搜索，Pi 代码请对照下方标注的固定版本。</p>
+</main>
+<footer class="meta wrap"><a href="../../">← 教程首页</a><a href="#top">回到开头 ↑</a><a href="../../credits/">源码版本与许可</a></footer></body></html>

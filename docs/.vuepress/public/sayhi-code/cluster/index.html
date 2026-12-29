@@ -1,0 +1,1290 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>SayHi Code · 实战 13 · 分布式 Agent Runtime</title>
+<style>
+html{color-scheme:light dark;background:light-dark(#eeefec,#04121f)}
+body{margin:0 auto;padding:clamp(6px,2vw,24px);max-width:1000px}
+#cd13-atlas{
+ --base:light-dark(#071a30,#061527);--deep:light-dark(#091e38,#081a30);--plate:light-dark(#0d2943,#0a233b);--ink:light-dark(#f4f9ff,#edf6ff);--sub:light-dark(#adc5dd,#adc6dd);--mut:light-dark(#86a5c0,#91abc3);--line:light-dark(#29425c,#233d56);--aqua:light-dark(#54e4f5,#5fe2ef);--blue:#6fbaff;--lilac:#c2a5ff;--amber:#ffd076;--mint:#63e7b5;--rose:#ff9cc7;--bad:#ff826e;--purple:#9daeff;--darkink:#071b30;--mist:#79dbea;--sans:"PingFang SC","Microsoft YaHei",Inter,system-ui,sans-serif;--mono:"SFMono-Regular","Cascadia Code",ui-monospace,monospace;
+ color:var(--ink);font:14px/1.45 var(--sans);-webkit-font-smoothing:antialiased;container:atlas/inline-size;isolation:isolate;width:100%;min-width:0;
+}
+#cd13-atlas[data-mode="scope"]{--base:#051e2c;--deep:#092535;--plate:#0b3042;--line:#284d60;--blue:#7cc8ff;--mist:#5ce6dc}
+#cd13-atlas[data-mode="map"]{
+ --base:light-dark(#faf8f3,#edebe6);--deep:light-dark(#f5f1e8,#e6e2db);--plate:light-dark(#fffefa,#fbf9f3);--ink:#162938;--sub:#405565;--mut:#536975;--line:#d0d7d2;--aqua:#06787b;--blue:#2965af;--lilac:#7856a9;--amber:#a4660c;--mint:#107458;--rose:#ad4879;--bad:#be4533;--purple:#5654ad;--darkink:#fff;--mist:#367c84;
+}
+#cd13-atlas *{box-sizing:border-box}
+#cd13-atlas [hidden]{display:none!important}
+#cd13-atlas :is(button,select,input){font:inherit;margin:0;cursor:pointer}
+#cd13-atlas button{background:none;border:0;color:inherit;padding:0;text-align:inherit;touch-action:manipulation}
+#cd13-atlas :is(select,button,input):focus-visible{outline:2px solid var(--aqua);outline-offset:2px;z-index:9}
+#cd13-atlas button:disabled{opacity:.4;cursor:default}
+#cd13-atlas svg{display:block;overflow:visible}
+#cd13-atlas .sa-i{width:18px;height:18px;flex-shrink:0}
+#cd13-atlas .sa-board{background:radial-gradient(ellipse at 8% 0%,color-mix(in srgb,var(--mist) 10%,transparent),transparent 43%),linear-gradient(155deg,var(--base),var(--deep) 76%,var(--base));border-radius:18px;border:1px solid var(--line);overflow:hidden}
+#cd13-atlas .sa-top{padding:17px 18px 0;display:flex;gap:10px;justify-content:space-between;align-items:center}
+#cd13-atlas .sa-brand{display:flex;align-items:center;gap:8px;font:600 11px/1.2 var(--mono);letter-spacing:.13em;color:var(--aqua)}
+#cd13-atlas .sa-brand svg{width:24px;height:17px}
+#cd13-atlas .sa-brand .sa-label{color:var(--sub);font:500 11px var(--sans);letter-spacing:.06em;border-left:1px solid var(--line);padding-left:9px}
+#cd13-atlas .sa-top h2{font:780 clamp(24px,4cqw,33px)/1.3 var(--sans);margin:6px 0 0;color:var(--ink);letter-spacing:.015em}
+#cd13-atlas .sa-top h2 b{color:var(--aqua);font:inherit;letter-spacing:-.035em}
+#cd13-atlas[data-mode="map"] .sa-top h2 b{color:var(--bad);font-family:Georgia,serif;letter-spacing:.01em}
+#cd13-atlas .sa-picker{width:44%;min-width:0;display:grid;gap:6px}
+#cd13-atlas .sa-picker-line,#cd13-atlas .sa-flex{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+#cd13-atlas .sa-picker-line{color:var(--sub);font-size:11px;line-height:1.4}
+#cd13-atlas .sa-case{position:relative;min-width:0;display:block}
+#cd13-atlas .sa-case .sa-i{position:absolute;right:8px;top:50%;transform:translateY(-50%);pointer-events:none;width:16px;color:var(--sub)}
+#cd13-atlas select{appearance:none;border-radius:8px;border:1px solid color-mix(in srgb,var(--sub) 33%,transparent);background:var(--plate);color:var(--ink);width:100%;height:36px;padding:0 29px 0 11px;font-size:13px;font-weight:550;text-overflow:ellipsis}
+#cd13-atlas select option,#cd13-atlas select optgroup{background:var(--base);color:var(--ink)}
+#cd13-atlas .sa-nav{display:flex;align-items:stretch;justify-content:space-between;gap:10px;margin:11px 18px 0;border-bottom:1px solid var(--line)}
+#cd13-atlas .sa-tabs{display:flex;align-items:stretch;gap:20px;flex:none}
+#cd13-atlas .sa-tabs button{color:var(--sub);display:flex;gap:6px;align-items:center;justify-content:center;position:relative;font-size:13px;line-height:1;font-weight:600;padding:10px 0 12px;white-space:nowrap}
+#cd13-atlas .sa-tabs .sa-i{width:16px;height:16px}
+#cd13-atlas .sa-tabs button[aria-pressed=true]{color:var(--aqua)}
+#cd13-atlas .sa-tabs button[aria-pressed=true]:after{content:"";position:absolute;bottom:-1px;height:2px;inset-inline:0;background:var(--aqua);box-shadow:0 0 10px color-mix(in srgb,var(--aqua) 38%,transparent)}
+#cd13-atlas .sa-stamp{font:12px var(--mono);color:var(--mut);align-self:center;white-space:nowrap}
+#cd13-atlas .sa-player{display:flex;align-items:center;gap:9px;padding:10px 17px 8px}
+#cd13-atlas .sa-player button{flex:none;height:30px;min-width:24px;display:grid;place-items:center;border-radius:7px;color:var(--sub)}
+#cd13-atlas .sa-player #sa-play{background:var(--aqua);color:var(--darkink);width:30px;border-radius:50%;box-shadow:0 0 14px color-mix(in srgb,var(--aqua) 17%,transparent)}
+#cd13-atlas #sa-speed{font:600 12px var(--mono);min-width:32px;border:1px solid var(--line)}
+#cd13-atlas #sa-jump{font-size:12px;line-height:1.2;display:flex;gap:4px;padding:0 6px;color:var(--bad);background:color-mix(in srgb,var(--bad) 8%,var(--base))}
+#cd13-atlas #sa-jump .sa-i{width:14px;height:14px}
+#cd13-atlas .sa-counter{flex:none;white-space:nowrap;font:12px var(--mono);font-variant-numeric:tabular-nums;color:var(--sub)}
+#cd13-atlas .sa-counter strong{color:var(--aqua);font-size:15px}
+#cd13-atlas .sa-seek{flex:1;min-width:30px;position:relative;display:flex;align-items:center;height:30px}
+#cd13-atlas .sa-notches{display:flex;align-items:center;position:absolute;inset:0 6px;justify-content:space-between;pointer-events:none}
+#cd13-atlas .sa-notches i{position:absolute;transform:translateX(-50%);width:2px;height:8px;border-radius:2px;background:var(--tick);opacity:.64}
+#cd13-atlas .sa-notches i.sa-warning{height:14px;opacity:1;width:3px}
+#cd13-atlas .sa-seek input{position:relative;margin:0;appearance:none;min-width:0;width:100%;height:26px;background:linear-gradient(to right,var(--aqua) var(--at),color-mix(in srgb,var(--sub) 20%,transparent) var(--at)) 50% 50%/100% 3px no-repeat}
+#cd13-atlas .sa-seek input::-webkit-slider-thumb{width:13px;height:13px;background:var(--ink);border:3px solid var(--aqua);appearance:none;border-radius:50%;box-shadow:0 0 8px color-mix(in srgb,var(--aqua) 52%,transparent)}
+#cd13-atlas .sa-seek input::-moz-range-thumb{width:8px;height:8px;background:var(--ink);border:3px solid var(--aqua);border-radius:50%}
+#cd13-atlas .sa-scene{margin:1px 14px 0;position:relative;isolation:isolate;min-width:0}
+#cd13-atlas .sa-scene:before{content:"";position:absolute;inset:0;background-image:radial-gradient(circle,color-mix(in srgb,var(--mist) 13%,transparent) .7px,transparent .95px);background-size:16px 16px;pointer-events:none;z-index:-1}
+#cd13-atlas .sa-graphic{position:relative;isolation:isolate;width:100%;min-width:0}
+#cd13-atlas .sa-lines{position:absolute;inset:0;pointer-events:none}
+#cd13-atlas .sa-local{position:absolute;--tone:var(--aqua)}
+#cd13-atlas .sa-legend{display:flex;align-items:center;flex-wrap:wrap;gap:7px 14px;margin:10px 18px 11px;font-size:11px;color:var(--sub)}
+#cd13-atlas .sa-legend>span{display:flex;align-items:center;gap:6px}
+#cd13-atlas .sa-legend i{display:block;width:7px;height:7px;border-radius:50%;background:var(--dot)}
+#cd13-atlas .sa-legend .sa-meta{margin-left:auto;color:var(--mut)}
+#cd13-atlas .sa-info{background:color-mix(in srgb,var(--focus) 5%,var(--base));padding:12px 16px 13px;border-block-start:1px solid color-mix(in srgb,var(--focus) 25%,var(--base));box-shadow:inset 3px 0 0 var(--focus);position:relative}
+#cd13-atlas .sa-info-head{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap}
+#cd13-atlas .sa-info-head strong{color:var(--focus);font-size:14px;display:flex;align-items:center;gap:6px}
+#cd13-atlas .sa-info-head span{color:var(--sub);font-size:12px}
+#cd13-atlas .sa-info-head .sa-amount{font:600 12px var(--mono);color:var(--ink);margin-left:auto}
+#cd13-atlas .sa-blurb{font-size:13px;line-height:1.65;margin:5px 0 0;overflow-wrap:anywhere;color:var(--ink)}
+#cd13-atlas .sa-io{display:grid;grid-template-columns:1fr 16px 1fr 16px 1fr;gap:9px;margin-top:9px;align-items:start}
+#cd13-atlas .sa-io>div{display:grid;gap:3px;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+#cd13-atlas .sa-io b{color:var(--sub);font-size:11px;font-weight:500}
+#cd13-atlas .sa-io svg{align-self:center;color:var(--mut);width:14px}
+#cd13-atlas .sa-lane{border-radius:9px;background:linear-gradient(180deg,color-mix(in srgb,var(--tone) 8%,var(--base)),color-mix(in srgb,var(--tone) 5%,var(--base)));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tone) 10%,transparent);overflow:hidden}
+#cd13-atlas .sa-lane.is-active{background:linear-gradient(180deg,color-mix(in srgb,var(--tone) 14%,var(--base)),color-mix(in srgb,var(--tone) 7%,var(--base)));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tone) 31%,transparent)}
+#cd13-atlas .sa-head{display:grid;justify-items:center;align-content:center;gap:3px;border-radius:9px;line-height:1.25;color:var(--tone);background:linear-gradient(140deg,color-mix(in srgb,var(--tone) 19%,var(--base)),color-mix(in srgb,var(--tone) 9%,var(--base)));border:1px solid color-mix(in srgb,var(--tone) 43%,var(--base))}
+#cd13-atlas .sa-head b{font-size:14px;letter-spacing:.02em;display:flex;gap:6px;align-items:center;font-weight:680}
+#cd13-atlas .sa-head .sa-i{width:16px;height:16px}
+#cd13-atlas .sa-head small{font:500 11px/1.25 var(--sans);color:color-mix(in srgb,var(--tone) 42%,var(--ink));white-space:nowrap}
+#cd13-atlas .sa-step{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2px;line-height:1.25;white-space:nowrap;border-radius:7px;background:linear-gradient(145deg,color-mix(in srgb,var(--tone) 14%,var(--base)),color-mix(in srgb,var(--tone) 8%,var(--base)));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tone) 53%,var(--base));transition:box-shadow .25s}
+#cd13-atlas .sa-step b{font-size:var(--fs,13px);font-weight:640;letter-spacing:.015em;color:var(--ink)}
+#cd13-atlas .sa-step em{font-style:normal;color:color-mix(in srgb,var(--tone) 51%,var(--ink));font-size:11px;font-weight:450;line-height:1.2}
+#cd13-atlas .sa-step .sa-order{position:absolute;top:-7px;left:-6px;color:var(--darkink);display:flex;align-items:center;justify-content:center;height:17px;min-width:17px;padding:0 2px;border-radius:50px;background:var(--tone);box-shadow:0 0 0 2px var(--base);font:750 11px/1 var(--mono)}
+#cd13-atlas .sa-step.sa-after{background:color-mix(in srgb,var(--tone) 6%,var(--base));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tone) 37%,var(--base))}
+#cd13-atlas .sa-step.sa-after b{color:color-mix(in srgb,var(--ink) 86%,var(--base))}
+#cd13-atlas .sa-step.sa-after .sa-order{color:var(--tone);background:color-mix(in srgb,var(--tone) 13%,var(--base));box-shadow:inset 0 0 0 1px var(--tone),0 0 0 2px var(--base)}
+#cd13-atlas .sa-step.sa-emph b{color:var(--tone)}
+#cd13-atlas .sa-step[aria-pressed=true],#cd13-atlas .sa-step:hover{box-shadow:inset 0 0 0 1.7px var(--tone),0 0 0 3px color-mix(in srgb,var(--tone) 13%,transparent),0 0 22px color-mix(in srgb,var(--tone) 26%,transparent);background:linear-gradient(125deg,color-mix(in srgb,var(--tone) 35%,var(--base)),color-mix(in srgb,var(--tone) 15%,var(--base)))}
+#cd13-atlas .sa-step[aria-pressed=true]:after{content:"";position:absolute;right:3px;top:3px;width:5px;height:5px;border-radius:50%;background:var(--tone);box-shadow:0 0 7px var(--tone)}
+#cd13-atlas .sa-flow-title{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;margin:0 2px 9px;font-size:12px;color:var(--sub)}
+#cd13-atlas .sa-flow-title strong{font-weight:600;color:var(--aqua)}
+#cd13-atlas .sa-module{border-radius:10px;display:flex;align-items:center;justify-content:center;gap:11px;padding:5px 9px;background:linear-gradient(135deg,color-mix(in srgb,var(--tone) 11%,var(--plate)),color-mix(in srgb,var(--tone) 5%,var(--plate)));border:1px solid color-mix(in srgb,var(--tone) 51%,var(--plate));box-shadow:0 2px 0 color-mix(in srgb,var(--tone) 12%,transparent);color:var(--tone)}
+#cd13-atlas .sa-module.sa-current,#cd13-atlas .sa-stack.sa-current{border-color:var(--tone);box-shadow:0 0 0 3px color-mix(in srgb,var(--tone) 18%,transparent),0 0 16px color-mix(in srgb,var(--tone) 16%,transparent);background:color-mix(in srgb,var(--tone) 14%,var(--plate))}
+#cd13-atlas .sa-module:disabled{cursor:default;opacity:.67}
+#cd13-atlas .sa-module>span{display:flex;align-items:flex-start;flex-direction:column;gap:3px;min-width:0}
+#cd13-atlas .sa-module>svg{flex:none}
+#cd13-atlas .sa-module b{font-size:14px;line-height:1.3;white-space:nowrap}
+#cd13-atlas .sa-module small{line-height:1.3;font-size:11.5px;color:var(--ink);white-space:nowrap}
+#cd13-atlas .sa-module .sa-pin{width:7px;height:7px;background:var(--tone);border-radius:50%;position:absolute;top:7px;right:7px;box-shadow:0 0 0 4px color-mix(in srgb,var(--tone) 15%,transparent)}
+#cd13-atlas .sa-wall{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#cd13-atlas .sa-wall .sa-sheet{display:flex;flex-direction:column;position:relative;text-align:left;isolation:isolate;gap:3px;color:var(--ink);min-width:0;padding:11px 12px 9px;border:1px solid color-mix(in srgb,var(--hue) 29%,var(--line));border-radius:12px;background:linear-gradient(150deg,color-mix(in srgb,var(--hue) 7%,var(--plate)),var(--plate) 76%);transition:border-color .25s}
+#cd13-atlas .sa-sheet[aria-pressed=true]{border-color:var(--hue);box-shadow:inset 0 0 0 1px var(--hue),0 0 18px color-mix(in srgb,var(--hue) 12%,transparent)}
+#cd13-atlas .sa-sheet .sa-index{color:var(--hue);width:28px;height:28px;display:grid;place-items:center;border-radius:8px;font:650 13px var(--mono);border:1px solid color-mix(in srgb,var(--hue) 44%,var(--plate));background:color-mix(in srgb,var(--hue) 9%,var(--plate))}
+#cd13-atlas .sa-celltitle{display:flex;align-items:center;gap:8px;width:100%}
+#cd13-atlas .sa-celltitle b{font-size:15px;line-height:1.2;font-weight:650}
+#cd13-atlas .sa-celltitle span:nth-child(2){display:grid;gap:2px}
+#cd13-atlas .sa-cell-foot{padding-top:7px;width:100%;border-top:1px dashed color-mix(in srgb,var(--hue) 25%,var(--plate));font-size:12px;color:var(--sub);text-align:center}
+#cd13-atlas .sa-top h2{font-size:clamp(23px,4cqw,32px)}
+#cd13-atlas .sa-tiny{font:500 11px/1.4 var(--mono);letter-spacing:.02em}
+#cd13-atlas .sa-io .sa-call{font-family:var(--mono);font-size:12px;color:var(--focus)}
+#cd13-atlas .sa-player{flex-wrap:wrap}
+#cd13-atlas .sa-board .sa-counter{min-width:58px;text-align:center}
+#cd13-atlas .sa-scene{margin-top:4px}
+#cd13-atlas .sa-legend{margin-top:12px}
+#cd13-atlas .sa-graphic{border-radius:12px}
+#cd13-atlas .sa-graphic button:not(:disabled):hover,#cd13-atlas .sa-wall button:hover{filter:brightness(.96);border-color:currentColor}
+#cd13-atlas .sa-graphic .sa-module{padding:3px 4px;gap:8px}
+#cd13-atlas .sa-module small{font-size:12px}
+#cd13-atlas .sa-module .sa-pin{width:6px;height:6px;top:6px;right:6px}
+#cd13-atlas .sa-module.sa-pass{border-color:var(--tone);border-width:1.5px}
+#cd13-atlas .sa-module.sa-compact{flex-direction:column;gap:0}
+#cd13-atlas .sa-compact>span{align-items:center;gap:1px}
+#cd13-atlas .sa-compact b{font-size:12px}
+#cd13-atlas .sa-compact small{font-size:11px}
+#cd13-atlas .sa-stamp{letter-spacing:.015em}
+#cd13-atlas .sa-info{padding:13px 16px}
+#cd13-atlas .sa-blurb{min-height:1.65em}
+#cd13-atlas .sa-info-head .sa-amount{background:color-mix(in srgb,var(--focus) 9%,var(--plate));color:var(--focus);border-radius:5px;padding:3px 7px}
+#cd13-atlas .sa-source{margin:0;padding:0 16px;border-top:1px solid var(--line);font-size:12px;color:var(--sub)}
+#cd13-atlas summary{line-height:1.7;padding:10px 0;cursor:pointer;overflow-wrap:anywhere}
+#cd13-atlas summary b{font-family:var(--mono);font-size:12px;color:var(--aqua);padding-left:4px}
+#cd13-atlas pre{margin:0 0 9px;padding:10px;border-radius:9px;background:var(--plate);color:var(--ink);font:12px/1.7 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2}
+#cd13-atlas .sa-src-line{display:grid;grid-template-columns:3.5ch minmax(0,1fr);gap:12px}
+#cd13-atlas .sa-src-line i{font-style:normal;text-align:right;color:var(--mut);user-select:none}
+#cd13-atlas .sa-src-line:first-child i{color:var(--aqua);font-weight:650}
+#cd13-atlas .sa-pi{padding:0 2px 12px;overflow-wrap:anywhere}
+#cd13-atlas .sa-pi b{font:600 12px/1.8 var(--mono);color:var(--aqua)}
+#cd13-atlas .sa-wall .sa-sheet{gap:8px;padding:11px}
+#cd13-atlas .sa-wall .sa-celltitle b{font-size:14px}
+#cd13-atlas .sa-wall .sa-celltitle em{font-size:11px}
+#cd13-atlas .sa-circuit{display:flex;width:100%;align-items:center;justify-content:space-evenly;gap:2px}
+#cd13-atlas .sa-circuit span{display:grid;gap:4px;justify-items:center;font-size:12px;text-align:center}
+#cd13-atlas .sa-circuit>svg{flex:1 1 auto;max-width:38px;height:18px;color:var(--hue);margin-bottom:16px}
+#cd13-atlas .sa-graphic [data-dim]{opacity:.76}
+#cd13-atlas .sa-step.sa-alert{border:1px dashed var(--tone)}
+#cd13-atlas .sa-board .sa-step[aria-pressed=true]{opacity:1}
+#cd13-atlas .sa-head b{font-size:13px}
+#cd13-atlas .sa-lease{width:100%;border-radius:9px;background:color-mix(in srgb,var(--plate) 70%,transparent);border:1px solid var(--line);padding:8px 11px 6px;margin-top:11px}
+#cd13-atlas .sa-lease .sa-flex{color:var(--sub);font:12px var(--mono);flex-wrap:wrap}
+#cd13-atlas .sa-clock{padding:5px 0}
+#cd13-atlas .sa-arrow{color:var(--mut)}
+#cd13-atlas .sa-short{display:none}
+@container atlas (min-width:900px){
+ #cd13-atlas .sa-wall{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@container atlas (max-width:620px){
+ #cd13-atlas .sa-top{display:grid;grid-template-columns:minmax(0,1fr);padding:14px 13px 0;gap:8px}
+ #cd13-atlas .sa-top h2{margin-top:4px}
+ #cd13-atlas .sa-picker{width:100%;gap:4px}
+ #cd13-atlas .sa-nav{margin:9px 12px 0}
+ #cd13-atlas .sa-picker-line{font-size:12px}
+ #cd13-atlas .sa-scene{margin-inline:8px}
+ #cd13-atlas .sa-stamp{display:none}
+ #cd13-atlas .sa-player{gap:7px;padding:9px 11px}
+ #cd13-atlas .sa-tabs{width:100%;gap:4px;justify-content:space-around}
+ #cd13-atlas .sa-tabs button{gap:4px;font-size:12px}
+ #cd13-atlas .sa-legend{margin-inline:12px;gap:6px 11px}
+ #cd13-atlas .sa-info,#cd13-atlas .sa-source{padding-inline:12px}
+ #cd13-atlas .sa-io{gap:5px}
+ #cd13-atlas .sa-io>div{font-size:12px}
+ #cd13-atlas .sa-long{display:none}
+ #cd13-atlas .sa-short{display:inline}
+}
+@container atlas (max-width:504px){
+ #cd13-atlas .sa-wall{grid-template-columns:minmax(0,1fr)}
+ #cd13-atlas .sa-seek{order:10;flex-basis:100%;height:20px}
+ #cd13-atlas .sa-player{justify-content:space-between;gap:4px}
+ #cd13-atlas .sa-io{grid-template-columns:1fr}
+ #cd13-atlas .sa-io>div{grid-template-columns:46px 1fr;gap:5px}
+ #cd13-atlas .sa-io>svg{display:none}
+ #cd13-atlas .sa-pill{font-size:11px}
+ #cd13-atlas .sa-info-head .sa-amount{margin-left:0}
+ #cd13-atlas .sa-head b{font-size:12px}
+ #cd13-atlas .sa-tabs button{font-size:12px}
+ #cd13-atlas .sa-head .sa-i{display:none}
+ #cd13-atlas .sa-legend .sa-meta{margin-left:0}
+}
+@container atlas (max-width:345px){
+ #cd13-atlas .sa-tabs .sa-i,#cd13-atlas #sa-jump .sa-i{display:none}
+ #cd13-atlas .sa-player{gap:3px}
+ #cd13-atlas .sa-top h2{font-size:21px}
+ #cd13-atlas .sa-compact b{font-size:11.5px}
+ #cd13-atlas .sa-lease{padding-inline:6px}
+}
+@media(pointer:coarse){
+ #cd13-atlas .sa-player button,#cd13-atlas .sa-tabs button,#cd13-atlas .sa-picker select{min-height:44px;min-width:44px}
+ #cd13-atlas .sa-player #sa-play{width:44px}
+ #cd13-atlas .sa-seek,#cd13-atlas .sa-seek input{height:44px}
+ #cd13-atlas .sa-picker select{font-size:16px}
+}
+@media(prefers-reduced-motion:reduce){#cd13-atlas *{transition:none!important}}
+#cd13-atlas .sa-pi-link{display:inline-block;margin-top:6px;color:var(--aqua);font:500 12px/1.5 var(--sans);letter-spacing:0;text-decoration:none}
+#cd13-atlas .sa-pi-link:hover{text-decoration:underline}
+</style>
+<link rel="icon" href="../mark.svg">
+</head>
+<body>
+<main id="cd13-atlas" data-mode="map">
+<div class="sa-board">
+ <div class="sa-top">
+  <div>
+   <div class="sa-brand"><a class="sa-pi-link" href="../">← 教程首页</a> <svg viewBox="0 0 30 20" fill="none" aria-hidden="true"><path d="M2 16L8 4L14 16L20 4L27 16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="20" cy="4" r="3.2" fill="var(--aqua)"/><circle cx="14" cy="16" r="3.2" fill="var(--amber)"/></svg>SayHi Code<span class="sa-label">实战 13 · 源码推演</span></div>
+   <h2><b>Agent</b> 分布式运行图</h2>
+   <a class="sa-pi-link" href="../atlas/#pi/runtime/1">对照 Pi 后台调度 →</a>
+   <a class="sa-pi-link" href="../atlas/#engines/both/2">自研与 Pi 引擎对照 →</a>
+  </div>
+  <div class="sa-picker">
+   <div class="sa-picker-line"><label for="sa-select">选择运行场景</label><span>示例数据 · 非实时</span></div>
+   <div class="sa-case"><select id="sa-select" aria-label="选择运行场景"></select><span data-ico="down"></span></div>
+  </div>
+ </div>
+ <div class="sa-nav">
+  <div class="sa-tabs" role="group" aria-label="切换运行图">
+   <button type="button" data-view="map" aria-pressed="true"><span data-ico="map"></span>协作架构</button>
+   <button type="button" data-view="flow" aria-pressed="false"><span data-ico="lane"></span>执行泳道</button>
+   <button type="button" data-view="scope" aria-pressed="false"><span data-ico="grid"></span>八图总览</button>
+  </div>
+  <div class="sa-stamp" id="sa-stamp"></div>
+ </div>
+ <div class="sa-player" role="group" aria-label="场景回放">
+  <button id="sa-play" type="button" aria-label="播放"></button>
+  <button id="sa-prev" type="button" aria-label="上一步"><span data-ico="prev"></span></button>
+  <button id="sa-next" type="button" aria-label="下一步"><span data-ico="next"></span></button>
+  <label class="sa-counter" for="sa-step" id="sa-count"></label>
+  <div class="sa-seek"><div class="sa-notches" id="sa-notches" aria-hidden="true"></div><input type="range" id="sa-step" min="0" step="1" value="0" aria-label="回放进度"></div>
+  <button id="sa-speed" type="button" aria-label="播放速度">1×</button>
+  <button id="sa-jump" type="button" aria-label="定位下一个异常"><span data-ico="warn"></span><span>看异常</span></button>
+ </div>
+ <div class="sa-scene">
+  <div class="sa-flow-title"><strong id="sa-route"></strong><span id="sa-subtitle"></span></div>
+  <div id="sa-canvas"></div>
+  <div id="sa-lease" class="sa-lease" hidden>
+   <div class="sa-flex"><b>J42 · 租约</b><span id="sa-owner"></span></div>
+   <div class="sa-clock" id="sa-clock"></div>
+  </div>
+ </div>
+ <div class="sa-legend" id="sa-key"></div>
+ <section id="sa-now" class="sa-info" aria-live="polite" aria-atomic="true"></section>
+ <details id="sa-source" class="sa-source">
+  <summary>定位源码 <b id="sa-loc"></b></summary>
+  <pre id="sa-code"></pre>
+  <div class="sa-pi" id="sa-pi"></div>
+ </details>
+</div>
+</main>
+<script>
+(() => {
+'use strict';
+const root = document.getElementById('cd13-atlas');
+const get = id => document.getElementById('sa-' + id);
+const esc = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const fix = value => Math.round(value*10)/10;
+const v = key => 'var(--' + key + ')';
+const mix = (key,percent,under=v('base')) => 'color-mix(in srgb,'+v(key)+' '+percent+'%,'+under+')';
+const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const pad = n => String(n).padStart(2,'0');
+let playing = false;
+const iconPaths={
+ down:'M5 9l7 7 7-7',prev:'M16 5l-7 7 7 7M5 5v14',next:'M8 5l7 7-7 7M19 5v14',right:'M4 12h16M14 6l6 6-6 6',left:'M20 12H4m6 6-6-6 6-6',play:'M7 4l13 8-13 8z',pause:'M6 5h3v14H6zm9 0h3v14h-3z',replay:'M3 4v6h6M3.5 10a9 9 0 1 1 .7 6',
+ lane:'M3 3h6v5H3zM15 16h6v5h-6zM11 5.5h7V13m-3-3 3 3 3-3M6 11v8h6',
+ grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+ map:'M8 3h8v5H8zM2 16h7v5H2zM15 16h7v5h-7zM12 8v4M5.5 16v-4h13v4',
+ hub:'M9 3h6v5H9zM3 15h6v6H3zM15 15h6v6h-6zM12 8v3M6 15v-4h12v4',
+ user:'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21v-2a8 6 0 0 1 16 0v2z',
+ plan:'M5 3h10l4 4v14H5zM14 3v5h5M8 12h8m-8 4h5',
+ dev:'M7 6l-5 6 5 6m10-12 5 6-5 6M14 3l-4 18',tool:'M3 4h18v16H3zM6 8l4 4-4 4m7 0h5',
+ review:'M12 2l9 4v6Q21 18 12 22 3 18 3 12V6zM8 12l3 3 5-6',
+ warn:'M12 3L2 21h20zM12 9v5m0 3v.5',check:'M4 12l5 5 11-11',time:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2',
+ db:'M3 6c0-5 18-5 18 0S3 11 3 6v12c0 5 18 5 18 0V6M3 12c0 5 18 5 18 0',
+ branch:'M8 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M8 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M5.5 8.5v7M21 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M18.5 8.5q0 8-11 8',
+ data:'M3 20h19M6 16V9m6 7V3m6 13v-5',list:'M8 5h13M8 12h13M8 19h13M3 5h.4M3 12h.4M3 19h.4',
+ file:'M3 5h7l2 3h9v12H3zM3 11h18',note:'M3 4h18v13H9l-5 4v-4H3zM7 9h10M7 13h6',close:'M5 5l14 14M5 19 19 5'
+};
+const icon=(k)=>'<svg class="sa-i" viewBox="0 0 24 24" fill="'+(['play','pause'].includes(k)?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+iconPaths[k]+'"/></svg>';
+root.querySelectorAll('[data-ico]').forEach(el=>el.innerHTML=icon(el.getAttribute('data-ico')));
+const gridSvg=(w,h,art,name='',c='')=>'<svg class="'+c+'" width="'+fix(w)+'" height="'+fix(h)+'" viewBox="0 0 '+fix(w)+' '+fix(h)+'" '+(name?'role="img" aria-label="'+esc(name)+'"':'aria-hidden="true"')+'>'+art+'</svg>';
+const path=(d,c,width=1,more='')=>'<path d="'+d+'" stroke="'+c+'" stroke-width="'+width+'" stroke-linecap="round" stroke-linejoin="round" fill="none" '+more+'/>';
+const circ=(x,y,r,c,more='')=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+c+'" '+more+'/>';
+const rect=(x,y,w,h,r,c,edge='none',weight=1)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+r+'" fill="'+c+'" stroke="'+edge+'" stroke-width="'+weight+'"/>';
+const txt=(x,y,t,size=12,color=v('ink'),align='middle',weight=500,mono=false)=>'<text x="'+x+'" y="'+y+'" fill="'+color+'" text-anchor="'+align+'" style="font-family:var(--'+(mono?'mono':'sans')+');font-weight:'+weight+';font-size:'+size+'px">'+esc(t)+'</text>';
+function spark(d,k,motion,period=1.65){
+ if(!motion||reduce||!playing)return '';
+ const anim='<animateMotion dur="'+period+'s" repeatCount="indefinite" path="'+d+'"/>';
+ return '<g>'+circ(0,0,7,mix(k,25,'transparent'))+circ(0,0,3.7,v(k))+circ(0,0,1.75,v('ink'))+anim+'</g>';
+}
+function directed(d,end,angle,k,active=false,dim=false,dash=false){
+ const col=active?v(k):mix(k,dim?48:80);
+ const [x,y]=end;
+ const tip='<g transform="translate('+x+' '+y+') rotate('+angle+')">'+path('M-5 -3L0 0L-5 3',col,1.65)+'</g>';
+ return (active?path(d,mix(k,18,'transparent'),6):'')+path(d,col,active?2:1.35,dash?'stroke-dasharray="4 4"':'')+tip+spark(d,k,active);
+}
+function drawing(id,k,w=43){
+ const col=v(k),light=mix(k,15,v('plate')),tone=mix(k,35,v('plate')),ink=mix(k,86,v('ink')),face=v('plate');
+ let x='';
+ const rule=(d,c=ink,a=1.4)=>path(d,c,a);
+ const panel=(a,b,c,d,r=4,fill=face)=>rect(a,b,c,d,r,fill,col,1.3);
+ if(id==='pro'||id==='air'){
+  x=panel(5,5,42,30,3,face)+rect(8,8,36,24,2,light);
+  x+='<path d="M5 35H47L51 41Q51 44 47 44H5Q1 44 1 41Z" fill="'+tone+'" stroke="'+col+'" stroke-width="1.3"/>'+rule('M2 41H50M21 38h10M22 6.5h8');
+  if(id==='pro'){
+   x+=rule('M13 16l5 4-5 4M20 25h6',ink,2)+rule('M29 14H39M29 19H36M29 24H33',col);
+  }else{
+   x+=panel(13,13,26,6,1,face)+panel(13,21,26,6,1,face)+rule('M17 16h8M17 24h8')+circ(35,16,1.4,col)+circ(35,24,1.4,col);
+  }
+ }else if(id==='pi'){
+  x=panel(11,8,30,32,4,light)+panel(16,13,20,22,3);
+  for(const t of [15,21,27,33])x+=rule('M6 '+t+'H11M41 '+t+'H46M'+(t+2)+' 3V8M'+(t+2)+' 40V45');
+  x+=rule('M20 19H32M24 19Q24 27 21 30M29 19Q28 32 33 29',ink,2.1);
+ }else if(id==='group'){
+  x=panel(17,3,23,17,3,light)+rule('M22 9H35M22 14H31');
+  for(const t of [12,40,26]){
+   const y=t===26?27:22;
+   x+=circ(t,y,6,face,'stroke="'+ink+'" stroke-width="1.4"')+'<path d="M'+(t-10)+' '+(y+17)+'q0 -10 10 -10t10 10Z" fill="'+(t===26?tone:light)+'" stroke="'+col+'" stroke-width="1.4"/>';
+  }
+ }else if(id==='user'){
+  x=panel(14,5,34,29,4,light)+rule('M21 14H41M30 20H41M32 26H37',col,1.7);
+  x+=circ(16,22,8,face,'stroke="'+ink+'" stroke-width="1.5"');
+  x+='<path d="M3 43Q4 31 16 31Q29 31 29 43Z" fill="'+tone+'" stroke="'+col+'" stroke-width="1.4"/>';
+  x+=circ(42,35,8,face,'stroke="'+col+'" stroke-width="1.4"')+rule('M38 35h8m-4-4v8',ink,1.8);
+ }else if(id==='hub'){
+  for(const m of [12,0])x+='<g transform="translate(0 '+m+')"><path d="M2 15L26 4L50 15V21L26 33L2 21Z" fill="'+tone+'" stroke="'+col+'" stroke-width="1.35"/><path d="M2 15L26 4L50 15L26 27Z" fill="'+face+'" stroke="'+col+'" stroke-width="1.35"/>'+rule('M26 27v6M31 28l6-3')+circ(11,22,1.4,col)+circ(16,24.5,1.4,col)+'</g>';
+  x+=rule('M15 15h22M26 10v10',col)+circ(26,15,4,col)+circ(15,15,2,col)+circ(37,15,2,col);
+ }else if(id==='plan'){
+  x=panel(15,3,29,37,3,tone)+panel(7,8,29,36,3)+rect(12,13,19,5,1.3,tone)+rule('M13 23H29M13 28H26M13 33H21M13 38H18');
+  x+='<path d="M26 36L42 15L48 20L32 41L24 44Z" fill="'+light+'" stroke="'+col+'" stroke-width="1.4"/>'+rule('M26 36l6 5M39 19l6 5M30 36l11-14');
+ }else if(id==='dev'){
+  x=panel(2,5,48,34,4)+rect(3,6,46,7,2,light)+[7,12,17].map(x=>circ(x,9.5,1.5,col)).join('')+rule('M18 19l-7 6 7 6m16-12 7 6-7 6M28 17l-4 16M17 43H35M26 39v4',col,2);
+ }else if(id==='review'){
+  x=panel(5,4,31,39)+rule('M10 12h20M10 19h13M10 26h8M10 33h5',col);
+  x+=circ(33,25,12.5,face,'stroke="'+col+'" stroke-width="2"')+circ(33,25,10.5,light)+rule('M42 34l8 9',col,4)+rule('M27 25l4 4 7-8',ink,2.2);
+ }else if(id==='db'){
+  for(const cy of [32,21,10])x+='<path d="M5 '+cy+'v9c0 9 42 9 42 0v-9" fill="'+light+'" stroke="'+col+'" stroke-width="1.3"/><ellipse cx="26" cy="'+cy+'" rx="21" ry="6.4" stroke="'+col+'" stroke-width="1.3" fill="'+face+'"/>'+circ(38,cy+10,1.5,col)+circ(33,cy+11,1.5,col);
+ }else if(id==='tool'){
+  x=panel(14,6,24,16,4,light)+panel(3,15,46,27,4)+rect(4,16,44,10,3,light)+rule('M4 26h44')+panel(21,22,10,9,2,tone)+rule('M10 36h8');
+ }else if(id==='data'){
+  for(let i=0;i<5;i++){const h=[12,25,19,36,28][i];x+=rect(4+i*9,41-h,7,h,1.8,i===3?col:i%2?tone:mix(k,58,v('plate')))}
+  x+=rule('M2 43H50');
+ }else{
+  x='<path d="M26 3L45 11V25Q44 36 26 46Q8 36 7 25V11Z" fill="'+light+'" stroke="'+col+'" stroke-width="1.6"/>'+circ(26,23,12,face);
+  x+=id==='check'?rule('M19 23l5 6 10-12',ink,2.8):id==='warn'?rule('M26 16v10M26 31v.4',ink,3.2):rule('M26 15v9l6 4',ink,2.1);
+ }
+ return '<svg width="'+w+'" height="'+fix(w*48/52)+'" viewBox="0 0 52 48" aria-hidden="true">'+x+'</svg>';
+}
+
+
+// 每一行给出一个看源码的停靠点。lane 表示当前动作发生在哪里；route 高亮相邻模块。
+// route 中的 | 分开两条同时可见的路径。不同于实机日志，秒数仅用于推演租约。
+/** @param {{t?: number, until?: number, owner?: string, warn?: boolean, pi?: string, labels?: Record<string,string>}} [extra] */
+function step(title,lane,route,badge,state,input,op,output,note,source,extra={}){
+  return {title,lane,route,badge,state,input,op,output,note,source,...extra};
+}
+const views = [
+ {
+  key:'all', name:'全局 · SayHi Code 模块连接', short:'总体架构', color:'aqua', sub:'桌面、单机后台与共享队列', target:0,
+  mini:[['user','入口'],['hub','Runtime'],['pi','Core']], verdict:'前台与后台复用同一套模型通信',
+  steps:[
+   step('桌面入口',0,'desk','IPC','Electron','会话或后台面板','preload → main','受控的操作接口','先看桌面如何分流。会话、值守、本机任务与双机集群有各自入口，终端也能单独访问共享队列。','main.ts:573'),
+   step('事件值守',0,'desk watch','第 11 课','watch','项目变化与待办','ProjectWatch','可讨论的议题','值守在本机订阅项目事件。符合设置的事件可以召集群组，集群不会自动接收群聊。','project-watch.ts:66'),
+   step('会话群组',0,'watch talk|desk talk','第 9–10 课','room','当前提问或议题','runAgent / speak','角色与任务范围','前台提问和群讨论各自准备角色、材料与工具。成员记忆归当前工作区管理。','discussion.ts:95'),
+   step('上下文',0,'talk context','第 5–6 课','budget','历史、材料与记忆候选','planContext','本次请求的上下文','普通会话会选择记忆并控制预算。群讨论有自己的材料范围。后台模型步骤不带个人历史。','agent.ts:201'),
+   step('执行引擎',2,'context core','第 4 课','Core','提示词、工具和预算','runDeskCore','一轮模型调用或工具请求','前台支持切换执行引擎。图中沿自研 Core 阅读，后台的模型阶段也走这里。','agent.ts:398'),
+   step('工具分工',2,'core tools','工具与角色','tools','模型返回的工具名称与参数','executeTool','检索、规划或角色报告','前台只运行已授权的工具。结果按调用 ID 回到 Core，团队工具可启动受限角色。','agent-core.ts:104'),
+   step('审查审批',0,'tools review','第 8 课','review','候选差异与验收条件','reviewCandidate','修订意见或待审批差异','模型反馈可触发修订。真实写入和编译走前台审批，集群任务没有这些权限。','agent-core.ts:108'),
+   step('本机后台',1,'desk local','第 12 课','local','本机定时任务','runRuntime','本机进程领取步骤','本机队列按进程持有租约。它与第十三课的共享队列相互独立，均可调用模型步骤。','runtime.ts:45'),
+   step('集群入口',1,'desk link','实战 13','CLI / IPC','桌面动作或终端参数','ClusterLink.call','同一套队列指令','桌面经 cluster-desktop，终端经 cluster-cli。两种入口都经过 ClusterLink，区分 SSH 和本机调用。','cluster-link.ts:96'),
+   step('共享队列',1,'link queue','Air','SQLite','任务 ID、类型与输入','ClusterQueue.execute','唯一的任务状态','只有队列主机直接打开 SQLite。先用短事务回收过期步骤，再处理这一次指令。','cluster-queue.ts:98',{pi:'reserve'}),
+   step('双机领取',1,'queue workers','Pro + Air','claim','队列身份与节点会话','runClusterWorker','各自持有独立租约','两台机器都主动拉取。队列不会远程启动进程。每个 Worker 同时只运行一个步骤。','cluster-worker.ts:79',{pi:'process'}),
+   step('待办检查',1,'workers audit','audit','无模型','已脱敏的未完成标题','audit','缺失字段列表','这条路在本机进行纯计算。只查负责人和验收条件的格式，任务不进入 Agent Loop。','cluster-worker.ts:17'),
+   step('拟稿复核',1,'workers plan|local plan','plan','单步执行','需求与可选初稿','executePlanStep','创建受限的模型上下文','本机任务与集群任务在这里共用一段代码。已存初稿决定是否切到复核，模型没有工具或文件权限。','runtime-agent.ts:78'),
+   step('模型通信',2,'plan core pi','第 1、4 课','Pi AI','上下文、预算与授权','streamSimple','流式响应','Core 等待 Runtime 预留额度后，调用 modelClient 包装的 Pi AI。模型协议层不用在两台机器之间共享。','agent-core.ts:67',{pi:'stream'}),
+   step('本机连接',2,'pi endpoint','model','发出前复核','本机模型与地址','beforeSend','独立连接或 Kun 网关','模型请求从实际执行的机器发出。回执沿调用链返回 Worker，再经原队列验证。密钥不放进共享队列。','agent.ts:264',{pi:'stream'})
+  ]
+ },
+ {
+  key:'both', name:'J41 + J42 · 双机并行检查', short:'并行分工',color:'blue', sub:'两单分别领取，一起执行',target:4,
+  mini:[['air','J41'],['db','队列'],['pro','J42']], verdict:'Air 检查结算，Pro 检查订单',
+  steps:[
+   step('提取快照',0,'entry link','J41 + J42','audit','结算、订单的 TASKS.md','readTodos','2 条与 3 条未完成标题','在提交端先读取本地文件。入队的是标题快照，不需要把项目目录发给远端。','cluster-cli.ts:102'),
+   step('两单入队',1,'link queue db','queued','queued × 2','J41 优先 air，J42 优先 pro','submit','两个不同的任务 ID','每次提交各走一笔事务。首选节点有 8 秒优先期，超过后其他合格节点也可领取。','cluster-queue.ts:133',{pi:'dedup'}),
+   step('领取结算',2,'queue air','J41 #1','running','air 主动询问','claim','J41 → air #1','调度看节点类型、执行时间和首选条件。领取完成后立即结束事务。','cluster-queue.ts:179',{labels:{air:'J41 · #1'}}),
+   step('领取订单',0,'queue pro','J42 #1','running','pro 主动询问','claim','J42 → pro #1','两次事务顺序执行，但 Pro 不需要等 Air 做完 J41 才能拿到 J42。','cluster-queue.ts:187',{labels:{air:'J41 · #1',pro:'J42 · #1'}}),
+   step('并行检查',1,'pro pcore|air acore','两单运行','running × 2','两份独立的标题快照','runLeased × 2','两端都在锁外检查','跟读模式可让两端同时等在回车前，此时两张单分别续租。一个步骤只属于一个有效持有人。','cluster-worker.ts:55',{labels:{air:'J41 · #1',pro:'J42 · #1',pcore:'订单 · 3 条',acore:'结算 · 2 条'},pi:'run'}),
+   step('重复提交',1,'entry link queue db','仍为两单','同 ID','再次提交原始 J42','submit','返回已有记录','输入、首选节点与时间都相同才返回已有工单。改内容沿用同一编号会报错，原工单保留。','cluster-queue.ts:136',{pi:'dedup',labels:{air:'J41 · #1',pro:'J42 · #1'}}),
+   step('结算回执',2,'acore gate queue db','J41 完成','done · J41','2 条结算标题','finish','1 条缺负责人','Air 提交 J41 后释放自己的执行槽。J42 可以继续由 Pro 处理。','cluster-worker.ts:17',{labels:{air:'空闲',pro:'J42 · #1',acore:'1 条待补'}}),
+   step('订单回执',0,'pcore gate queue db','J42 完成','done × 2','3 条订单标题','finish','2 条格式待补','结果、状态和历史在同一笔事务中更新。done 仅代表检查结果已保存。','cluster-queue.ts:300',{labels:{air:'空闲',pro:'空闲',pcore:'2 条待补',acore:'1 条待补'}})
+  ]
+ },
+ {
+  key:'take',name:'J42 · Pro 掉线，Air 接管',short:'掉线接管',sub:'按队列机时钟推演',color:'mint',target:4,
+  mini:[['pro','Pro #1'],['time','到期'],['air','Air #2']],verdict:'代次增加，拒收旧进程的结果',
+  steps:[
+   step('首次领取',0,'queue pro','0 秒','running','J42 · 优先 pro','claim','pro / S1 / #1','Pro 拉取订单检查，队列把当前会话和第 1 代租约一起保存。任务快照随领取响应返回。','cluster-queue.ts:187',{t:0,until:15,owner:'Pro #1',labels:{pro:'S1 · #1',queue:'截至 15 秒'}}),
+   step('最后续租',0,'pro queue db','4 秒','running','S1 / #1 · 仍有效','renew','到期点从 15 秒移至 19 秒','Worker 每 4 秒发起续租。有效期从队列收到并接受本次续租的时刻重新计算。','cluster-queue.ts:268',{t:4,until:19,owner:'Pro #1',labels:{pro:'续租 #1',queue:'截至 19 秒'}}),
+   step('Pro 暂停',0,'pro','5 秒','running','Pro 暂停，心跳消失','续租停止','第 1 代暂时有效','队列还没有证据判定旧执行权已失效。Air 即使空闲，也得等当前租期结束。','cluster-worker.ts:49',{t:5,until:19,owner:'Pro #1',warn:true,labels:{pro:'已暂停',queue:'截至 19 秒',air:'空闲'}}),
+   step('暂不接管',2,'air queue','18 秒','wait','18 秒 < 19 秒','claim','Air 继续等待','队列只选 queued 或 retry 且已到期可执行的检查任务。J42 仍为 running。','cluster-queue.ts:179',{t:18,until:19,owner:'Pro #1',labels:{pro:'已暂停',air:'再等 2 秒',queue:'剩余 1 秒'}}),
+   step('重新领取',2,'db queue air','20 秒','running','20 秒 ≥ 19 秒','interrupt → claim','air / S2 / #2','Air 的下一次轮询触发过期回收。在同一笔事务里，当前步骤重新开放并授予 Air，新的到期点是第 35 秒。','cluster-queue.ts:98',{t:20,until:35,owner:'Air #2',labels:{pro:'#1 已过期',air:'S2 · #2',queue:'截至 35 秒'},pi:'reserve'}),
+   step('拒绝旧代',1,'pro queue','21 秒','false','Pro / S1 / #1','applyLease','拒绝旧续租或旧回执','Pro 醒来，即使算完也不能覆盖 Air 的进度。队列同时核对节点、会话、代次、期限和状态。','cluster-queue.ts:262',{t:21,until:35,owner:'Air #2',warn:true,labels:{pro:'#1 已拒收',air:'持有 #2',queue:'截至 35 秒'},pi:'fence'}),
+   step('接手完成',2,'air acore gate queue db','22 秒','done','Air / S2 / #2','finish','3 条待办，2 条格式待补','Air 从原始标题快照重做检查，提交第 2 代结果。队列释放租约，只保留已确认的进度。','cluster-queue.ts:300',{t:22,until:0,owner:'Air #2',labels:{pro:'已失去租约',air:'完成 #2',acore:'2 条待补',queue:'已完成'},pi:'fence'})
+  ]
+ },
+
+ {
+  key:'plan',name:'J43 · 跨机拟稿与复核',short:'拟稿与复核',sub:'两端已分别授权本单',color:'lilac',model:true,target:5,
+  mini:[['plan','拟稿'],['db','初稿'],['review','复核']],verdict:'按已提交的阶段继续，不搬聊天记录',
+  steps:[
+   step('共享需求',0,'entry link queue db','J43','queued','订单取消接口需求','submit','共享需求，尚未授权模型','面板提交的是可供队列账户阅读的脱敏文本。只建单不会触发模型请求。','cluster-desktop.ts:52'),
+   step('分别授权',1,'pro queue|air queue','各 30 分钟','join','各机选连接与模型','authorize → join','pro-ai 与 air-ai 加入','各自点击授权本机参与。授权绑定队列、工单、需求摘要与本机连接。队列登记节点名、进程会话和专属工单。','cluster-desktop.ts:93'),
+   step('领取拟稿',0,'queue pro pcore','pro-ai #1','running','尚无 draft','executePlanStep','组装规划者上下文','Pro 首先领取。集群和单机复用同一个模型步骤，只提供需求，不附记忆、项目文件或工具。','runtime-agent.ts:78',{labels:{pro:'拟稿 #1',pcore:'规划者'}}),
+   step('预留额度',1,'pcore gate queue db','1 / 4','sending','J43 / #1 · 租约有效','reserveRequest','requests = 1','Core 等待队列确认。预留成功才进入通信层，预留次数与实际扣费笔数可能不同。','cluster-queue.ts:268',{labels:{pro:'拟稿 #1',queue:'预留 1 / 4'}}),
+   step('生成初稿',0,'pcore pmodel','Pro · Pi','sending','需求与规划提示','streamSimple','完整方案文本','Pi AI 负责流式协议。发出 HTTP 请求前，SayHi Code 再次核对租约、连接版本与授权期限。','runtime-agent.ts:94',{labels:{pro:'拟稿 #1',queue:'预留 1 / 4'},pi:'stream'}),
+   step('保存初稿',1,'pmodel pcore gate queue db','draft','queued','第 1 代有效回执','finish','draft 有值，阶段次数归零','初稿与重开复核同一事务提交。Pro 此时离线也不会丢掉初稿，全任务的已预留次数保留。','cluster-queue.ts:294',{labels:{pro:'初稿已交',db:'已存初稿',queue:'等待复核'}}),
+   step('领取复核',2,'queue air acore','air-ai #2','running','已存初稿与原始需求','claim','复核提示，新的上下文','初稿提交后 4 秒内原作者让出复核机会。这里 Air 及时接手，超过窗口后原作者也可领取。','cluster-queue.ts:197',{labels:{pro:'已让出',air:'复核 #2',acore:'复核者',db:'已有初稿'}}),
+   step('复核调用',2,'acore gate queue|acore amodel','2 / 4','sending','需求与初稿','reserve → stream','复核意见','Air 用自己的连接预留第 2 次请求，再调用模型。单次 Core 执行最多请求一次，输出上限 2,048 Token。','runtime-agent.ts:102',{labels:{air:'复核 #2',queue:'预留 2 / 4'},pi:'stream'}),
+   step('复核完成',1,'amodel acore gate queue db','J43 完成','done','air-ai / #2','finish','保留初稿与复核意见','两阶段提交完成。这里没有写代码或做验收，复核意见仍需结合业务证据判断。','cluster-queue.ts:300',{labels:{pro:'已退出',air:'复核已交',db:'初稿与意见',queue:'已完成'}})
+  ]
+ },
+ {
+  key:'lost',name:'J44 · 已外发，回执丢失',short:'结果不确定',sub:'先核对服务记录，再决定重试',color:'bad',model:true,target:3,
+  mini:[['pi','已发出'],['warn','无回执'],['user','核对']],verdict:'暂停自动重发，避免重复计费',
+  steps:[
+   step('专单领取',0,'entry link queue pro','J44 #1','running','已授权的 pro-ai','claim','拟稿步骤','本例从已确认共享和授权开始，连接、队列身份与任务摘要都已在本机核对。','cluster-desktop.ts:164'),
+   step('调用模型',0,'pro pcore gate queue|pcore pmodel','1 / 4','sending','单步上下文','reserve → stream','服务端可能已接收','发出请求前已持久化 sending。此时即便断电，下一台机器也知道此单可能已经消费额度。','agent-core.ts:67',{labels:{pro:'第 1 代',queue:'预留 1 / 4'},pi:'stream'}),
+   step('回执丢失',0,'pmodel pcore','Pro 离线','sending','请求已发，进程掉线','回执缺失','没有可靠结果','Pro 在结果落盘前掉线。另一台无法通过本地状态判断服务商是否已经返回或计费。','runtime-agent.ts:110',{warn:true,labels:{pro:'失联',pcore:'回执缺失'}}),
+   step('暂停派单',1,'air queue db','待核对','uncertain','租约过期，状态 sending','interrupt','阻止自动重发','Air 轮询触发回收。即便 Air 拥有本单授权，也不能把一次可能已付费的调用直接重放。','cluster-queue.ts:150',{warn:true,labels:{pro:'失联',air:'不能重发',queue:'等人工核对'}}),
+   step('人工判断',1,'db queue link entry','人工','uncertain','节点、时间、实际模型连接','核对服务记录','取消或允许重试','先查调用方的请求记录与费用。有可用结果可取消旧单。继续重试意味着接受可能的重复费用。','cluster-desktop.ts:70',{labels:{queue:'等人工核对'}}),
+   step('允许重试',1,'entry link queue db','仍为 1 / 4','queued','人工确认且预算充足','resume','保留已用次数，重开本阶段','这里选择允许重试。额度和尝试次数都不清零，仍需在线的获权节点。原节点已退出时要重新授权。','cluster-queue.ts:225',{labels:{queue:'可重新领取',db:'保留计数'}})
+  ]
+ },
+ {
+  key:'retry',name:'J45 · 限流后的有界重试',short:'限流重试',sub:'明确得到 429 或 503',color:'amber',model:true,target:2,
+  mini:[['warn','429'],['time','10 秒'],['time','20 秒']],verdict:'有明确失败响应才按策略退避',
+  steps:[
+   step('首次发送',0,'queue pro pcore gate queue|pcore pmodel','J45 #1','sending','模型任务首次领取','reserve → stream','预留 1 / 4','这里选择 Pro 拟稿。每阶段尝试最多 3 次，两阶段共享最多 4 次请求预留。','cluster-queue.ts:270',{labels:{queue:'预留 1 / 4'}}),
+   step('服务限流',0,'pmodel pcore gate','HTTP 429','retry','确实收到 HTTP 429','JobFailure','Worker 明确反馈可重试','连接层记录了明确的状态码，Worker 能够把失败原因交回队列。未收到可靠回执时要走另一路径。','runtime-agent.ts:114',{warn:true}),
+   step('首次退避',1,'gate queue db','等 10 秒','retry','本阶段第 1 次尝试','applyLease','10 秒后才可重领','队列写入下次可领取时间。执行进程无需持有数据库锁或占住这一单。','cluster-queue.ts:283',{labels:{queue:'等待 10 秒'}}),
+   step('再次领取',2,'queue air acore gate queue|acore amodel','J45 #2','sending','到达 due，Air 已授权','claim → reserve','预留 2 / 4','第 2 次由同样获权的 Air 领取。首轮的 8 秒首选限制不会再生效。','cluster-queue.ts:169',{labels:{air:'尝试 #2',queue:'预留 2 / 4'}}),
+   step('二次退避',1,'amodel acore gate queue db','HTTP 503','retry','明确收到 HTTP 503','applyLease','本次等待 20 秒','仍有剩余预算，因此根据本阶段尝试次数把退避时间加倍。','cluster-queue.ts:283',{warn:true,labels:{queue:'等待 20 秒'}}),
+   step('最后尝试',0,'queue pro pcore gate queue|pcore pmodel','J45 #3','sending','再到 due，授权有效','claim → reserve','预留 3 / 4','第三次仍没有初稿。本例继续假设服务端明确拒绝，并且失败回执送达了队列。','cluster-queue.ts:187',{labels:{pro:'尝试 #3',queue:'预留 3 / 4'}}),
+   step('到达上限',1,'pmodel pcore gate queue db','本阶段 3 次','failed','再次明确返回 429','applyLease','不再重试','本阶段已领取 3 次。即使还剩 1 次全局请求额度，也不再自动尝试。','cluster-queue.ts:283',{warn:true,labels:{queue:'本阶段失败'}})
+  ]
+ },
+ {
+  key:'offline',name:'Air 整机离线 · 等原队列恢复',short:'队列离线',color:'rose',sub:'双机部署 · Air 同时承担两种角色',target:2,
+  mini:[['air','Air 离线'],['warn','不可达'],['pro','等待']],verdict:'Pro 保持重连，不另起一份队列',
+  steps:[
+   step('正常连接',0,'entry link queue db|queue pro','air','在线','Pro 读取队列身份','ClusterLink.call','Air 上的唯一队列','Air 同时是队列主机和一个执行节点。只停 Air 的 Worker，Pro 仍能调度。','cluster-link.ts:96'),
+   step('整机离线',1,'air|queue|db','Air 休眠','不可达','Air 主机和队列同时失联','SSH 中断','Pro 无法取得新租约','Air 整机离线时，没有第二份可写队列。Pro 无法判断对端在休眠还是网络分区。','cluster-link.ts:55',{warn:true,labels:{queue:'暂不可达',db:'主机离线',air:'已暂停'}}),
+   step('等待重连',0,'pro queue','等待','QueueOffline','已加入的 Pro 仍在运行','runClusterWorker','再次访问原队列','不切换到 local。已经在执行的工作若无法续租会中止，已发送的模型请求要谨慎处理。','cluster-worker.ts:93',{warn:true,labels:{pro:'重连中',air:'离线',queue:'暂不可达'}}),
+   step('核对身份',1,'pro queue db','原 ID','在线','Air 已恢复','serveCluster','校验原 queueId','重新访问同一台主机时会检查队列身份。新库的编号不匹配就拒绝继续，不能合并两份进度。','cluster-link.ts:19',{labels:{db:'原队列 ID',queue:'已恢复'}}),
+   step('回收过期',1,'db queue','按状态恢复','queued','未外发检查已过期','interrupt','允许合格节点接手','状态由恢复后下一次队列操作裁决。本例是未外发的只读工作，已预留而无回执的模型调用会转为待核对。','cluster-queue.ts:150'),
+   step('恢复检查',0,'queue pro pcore gate queue db','重新领取','done','仍在线的 Pro','claim → finish','完成未决检查','Pro 从持久化快照继续处理。若机器已经重启，需要手动启动对应的 Worker。','cluster-worker.ts:85',{labels:{pro:'完成检查',db:'已存结果'}})
+  ]
+ },
+ {
+  key:'hub',name:'预留入口 · 独立队列 hub',short:'独立队列',color:'aqua',sub:'将来增加主机时使用 · 尚未部署',target:3,
+  mini:[['pro','Pro'],['hub','hub'],['air','Air']],verdict:'计算节点可互相接手，hub 仍需在线',
+  steps:[
+   step('建独立库',1,'queue db','hub','新队列','新主机上的同版 CLI','init','新 queueId','先处理原队列的未决工单并停止旧节点。独立主机另行初始化，旧库任务不会自动迁移。','cluster-cli.ts:14',{labels:{db:'新队列 ID'}}),
+   step('同指 hub',1,'pro queue|air queue','SSH × 2','在线','两端都用 --queue hub','ClusterLink.call','比对同一 queueId','hub 只是两台电脑上已信任的 SSH 别名。两端都通过 SSH 调用队列，程序本身无需更换。','cluster-link.ts:99'),
+   step('Air 领取',2,'entry link queue air','Air #1','running','提交新的只读检查','claim','Air 持有第 1 代','现在 Air 仅承担计算任务。队列文件和队列时钟都属于 hub。','cluster-queue.ts:187',{labels:{air:'持有 #1'}}),
+   step('Air 下线',2,'air','失联','running','Air 失去网络','续租中断','hub 仍然在线','Pro 与 hub 的连接没有中断。当前任务要等到队列判定租约过期，再进入重领。','cluster-worker.ts:35',{warn:true,labels:{air:'失联',queue:'仍在线',pro:'等待接管'}}),
+   step('Pro 接手',0,'db queue pro','Pro #2','running','只读任务到期','interrupt → claim','Pro 获得新代次','hub 收回过期的第 1 代，符合条件的 Pro 在第 2 代执行。这里与默认部署下 Pro 离线时的处理相同。','cluster-queue.ts:98',{labels:{pro:'持有 #2',air:'失联'}}),
+   step('回到 hub',0,'pro pcore gate queue db','Pro 完成','done','Pro 第 2 代结果','applyLease','保存到 hub 的原工单','如果 hub 自身离线，仍然只能等它恢复。独立主机解决的是计算节点故障，不提供队列副本切换。','cluster-queue.ts:265',{labels:{db:'已存结果',pro:'完成 #2',air:'失联'},pi:'fence'})
+  ]
+ }
+];
+
+/** @typedef {[string,number,number,string,string,string,string,string,string]} AtlasNode */
+/** @type {AtlasNode[]} */
+const globe = [
+ ['link',0,0,'hub','aqua','集群入口','面板或 CLI','集群入口','面板 / CLI'],
+ ['desk',1,0,'user','blue','桌面与 IPC','React · Electron','桌面 IPC','Electron'],
+ ['watch',2,0,'time','rose','项目值守','事件与订阅','项目值守','事件订阅'],
+ ['queue',0,1,'db','amber','Air 共享队列','ClusterQueue','共享队列','Air 本机'],
+ ['local',1,1,'db','amber','本机任务','RuntimeQueue','本机任务','独立队列'],
+ ['talk',2,1,'group','lilac','会话与群组','Agent · Room','会话群组','角色材料'],
+ ['workers',0,2,'pro','blue','Pro 与 Air','各自拉取步骤','双机执行','Worker'],
+ ['plan',1,2,'plan','aqua','模型步骤','拟稿或复核','模型步骤','拟稿复核'],
+ ['context',2,2,'plan','lilac','上下文与记忆','按权限选取','上下文','材料与记忆'],
+ ['audit',0,3,'review','mint','待办检查','标题格式审查','待办检查','只读计算'],
+ ['core',1,3,'hub','aqua','自研 Core','Agent Loop','自研 Core','循环执行'],
+ ['tools',2,3,'tool','lilac','工具与团队','规划 · 读写提案','工具团队','规划与分工'],
+ ['endpoint',0,4,'check','blue','本机连接','直连或 Kun','本机连接','直连 / Kun'],
+ ['pi',1,4,'pi','aqua','Pi AI','streamSimple','Pi AI','流式协议'],
+ ['review',2,4,'review','mint','前台验收','审查 · 审批 · 编译','前台验收','审批与编译']
+];
+const globalEdges = [
+ ['desk','link','aqua'],['desk','watch','rose'],['watch','talk','rose'],['desk','talk','lilac'],
+ ['desk','local','amber'],['link','queue','amber',true],['talk','context','lilac'],
+ ['queue','workers','blue',true],['local','plan','amber'],['workers','plan','blue'],
+ ['workers','audit','mint'],['plan','core','aqua'],['context','core','lilac'],
+ ['core','tools','lilac',true],['tools','review','mint'],['core','pi','aqua',true],['pi','endpoint','blue',true]
+];
+function layoutFor(view){
+ if(view.key==='all')return {nodes:globe, edges:globalEdges};
+ const model=view.model, hub=view.key==='hub';
+ /** @type {AtlasNode[]} */
+ const nodes=[
+  ['entry',0,0,model?'user':'dev','blue',model?'桌面面板':'提交与查看',model?'逐单授权':'终端 CLI',model?'桌面面板':'终端 CLI',model?'逐单授权':'提交与查询'],
+  ['link',1,0,'hub','aqua','ClusterLink','本机或 SSH','队列连接','ClusterLink'],
+  ['db',2,0,'db','amber','SQLite',hub?'hub 本地库':'Air 本地库','SQLite',hub?'hub 本地库':'Air 本地库'],
+  ['pro',0,1,'pro','blue','Pro Worker',model?'pro-ai · SSH':'pro · SSH','Pro 节点','SSH'],
+  ['queue',1,1,'hub','amber',hub?'hub 独立队列':'Air 共享队列','事务与租约',hub?'hub 队列':'Air 队列','事务与租约'],
+  ['air',2,1,'air','mint','Air Worker',hub?'air · SSH':model?'air-ai · local':'air · local','Air 节点',hub?'SSH':'local'],
+  ['pcore',0,2,model?'plan':'review','blue',model?'自研 Core':'Pro 检查',model?'Pro · 模型步骤':'待办快照',model?'Pro Core':'Pro 检查',model?'模型步骤':'标题格式'],
+  ['gate',1,2,'check','amber','队列校验',model?'预留 · 回执':'有效代次与结果','队列校验',model?'预留与回执':'租约与结果'],
+  ['acore',2,2,'review','mint',model?'自研 Core':'Air 检查',model?'Air · 模型步骤':'待办快照',model?'Air Core':'Air 检查',model?'模型步骤':'标题格式']
+ ];
+ const edges=[
+  ['entry','link','aqua',true],['link','queue','aqua',true],['queue','db','amber',true],
+  ['pro','queue','blue',true],['air','queue','mint',true],
+  ['pro','pcore','blue'],['air','acore','mint'],
+  ['pcore','gate','blue'],['acore','gate','mint'],['gate','queue','amber']
+ ];
+ if(model){
+   nodes.push(['pmodel',0,3,'pi','blue','Pi AI · Pro','本机模型连接','Pi AI','Pro 连接'],
+              ['amodel',2,3,'pi','mint','Pi AI · Air','本机模型连接','Pi AI','Air 连接']);
+   edges.push(['pcore','pmodel','blue',true],['acore','amodel','mint',true]);
+ }
+ return {nodes,edges};
+}
+const routesOf = row => row.route.split('|').map(part => part.split(' '));
+const hasPair = (routes,first,second) => routes.some(nodes => nodes.some((id,i) => id===first&&nodes[i+1]===second));
+const hasNode = (row,id) => routesOf(row).some(path=>path.includes(id));
+function locate(view,id){
+ const solos=view.steps.findIndex(s=>s.route===id);
+ if(solos>=0&&view.key==='all')return solos;
+ const chosen=view.steps.findIndex(s=>routesOf(s).some(p=>p.at(-1)===id));
+ return chosen>=0?chosen:view.steps.findIndex(s=>hasNode(s,id));
+}
+function sty(x,y,w,h,tone){
+ return 'left:'+fix(x)+'px;top:'+fix(y)+'px;width:'+fix(w)+'px;height:'+fix(h)+'px;--tone:'+v(tone);
+}
+function arrow(a,b,tone,on,both,dashed){
+ let start,end,head,tail,d;
+ const dx=Math.sign(b.x-a.x),dy=Math.sign(b.y-a.y);
+ if(dy===0){
+  start=[a.x+dx*(a.w/2+3),a.y];end=[b.x-dx*(b.w/2+3),b.y];
+  head=dx>0?0:180;
+ }else if(dx===0){
+  start=[a.x,a.y+dy*(a.h/2+3)];end=[b.x,b.y-dy*(b.h/2+3)];
+  head=dy>0?90:-90;
+ }else{
+  start=[a.x+dx*a.w*.32,a.y+dy*(a.h/2+3)];
+  end=[b.x-dx*b.w*.32,b.y-dy*(b.h/2+3)];
+  const halfway=(start[1]+end[1])/2;
+  d='M'+start+'C'+start[0]+','+halfway+' '+end[0]+','+halfway+' '+end;
+  head=dy>0?90:-90;
+ }
+ if(!d)d='M'+start+'L'+end;
+ tail=head+180;
+ const back=both?'<g transform="translate('+start+') rotate('+tail+')">'+path('M-5 -3L0 0L-5 3',mix(tone,55),1.4)+'</g>':'';
+ return directed(d,end,head,tone,on,!on,dashed)+back;
+}
+function diagram(view,index,w){
+ const row=view.steps[index];
+ const {nodes,edges}=layoutFor(view);
+ const active=routesOf(row);
+ const narrow=w<535, gap=narrow?(w<370?17:25):Math.min(56,w*.06);
+ const margin=4, bw=(w-margin*2-gap*2)/3, bh=narrow?74:w>=730?76:68, vGap=narrow?25:30;
+ const lookup={};
+ let cards='', art='', height=0;
+ for(const [id,col,line,shape,key,full,subtitle,small,alt] of nodes){
+  const here=hasNode(row,id), end=active.some(p=>p.at(-1)===id);
+  const tone=here&&row.warn?'bad':key;
+  const left=margin+col*(bw+gap),top=margin+line*(bh+vGap);
+  height=Math.max(height,top+bh+margin);
+  lookup[id]={x:left+bw/2,y:top+bh/2,w:bw,h:bh};
+  const title=narrow?small:full;
+  const caption=row.labels?.[id] || (narrow?alt:subtitle);
+  const note=here&&end?'<i class="sa-pin"></i>':'';
+  const jump=locate(view,id);
+  const cls='sa-local sa-module'+(narrow?' sa-compact':'')+(here?(end?' sa-current':' sa-pass'):'');
+  const content=drawing(shape,tone,narrow?29:bw<176?36:45)+'<span><b>'+title+'</b><small>'+esc(caption)+'</small></span>'+note;
+  const attr=' class="'+cls+'" style="'+sty(left,top,bw,bh,tone)+'"';
+  if(jump>=0){
+   cards+='<button type="button"'+attr+' data-step="'+jump+'" data-focus="m-'+id+'" aria-pressed="'+here+'" aria-label="'+esc(full+'，'+caption+'。查看'+view.steps[jump].title)+'">'+content+'</button>';
+  }else cards+='<div'+attr+' data-dim>'+content+'</div>';
+ }
+ for(const [a,b,key,both] of edges){
+   const forward=hasPair(active,a,b), reverse=hasPair(active,b,a), on=forward||reverse;
+   const tone=on&&row.warn?'bad':key;
+   art+=arrow(lookup[reverse?b:a],lookup[reverse?a:b],tone,on,both&&!on,row.warn&&on);
+ }
+ return '<div class="sa-graphic" style="height:'+height+'px">'+gridSvg(w,height,art,'','sa-lines')+cards+'</div>';
+}
+
+
+function laneLabels(view){
+ if(view.key==='all')return [
+  ['桌面端','会话与值守','user','blue'],['Runtime','单机与集群','hub','amber'],['Agent','执行与通信','pi','aqua']
+ ];
+ return [
+  ['Pro',view.model?'pro-ai':'SSH','dev','blue'],
+  [view.key==='hub'?'hub 队列':'Air 队列','SQLite','db','amber'],
+  ['Air',view.key==='hub'?'SSH':view.model?'air-ai':'local','dev','mint']
+ ];
+}
+function lanes(view,index,w){
+ const labels=laneLabels(view), narrow=w<450;
+ const stride=(w-4)/3, boxW=Math.min(191,stride-(narrow?19:26));
+ const boxH=narrow?45:46, stepY=boxH+(narrow?22:24);
+ let line=0, direction=0, last=-1;
+ const boxes=view.steps.map((row,i)=>{
+   const travel=Math.sign(row.lane-last);
+   const newLine=i>0 && (travel===0 || (direction!==0&&direction!==travel));
+   if(newLine){line++;direction=0}
+   else if(i>0)direction=travel;
+   last=row.lane;
+   return {x:2+stride*(row.lane+.5),y:72+stepY*line+boxH/2,w:boxW,h:boxH};
+ });
+ const h=boxes.at(-1).y+boxH/2+10;
+ let strips='', art='', cards='';
+ for(const [i,[name,sub,glyph,key]] of labels.entries()){
+   const x=2+stride*i+3;
+   const active=view.steps[index].lane===i?' is-active':'';
+   strips+='<div class="sa-local sa-lane'+active+'" style="'+sty(x,54,stride-6,h-54,key)+'"></div>';
+   strips+='<div class="sa-local sa-head" style="'+sty(x,1,stride-6,47,key)+'"><b>'+icon(glyph)+name+'</b><small>'+sub+'</small></div>';
+ }
+ for(const [i,row] of view.steps.entries()){
+   const box=boxes[i];
+   const key=row.warn?'bad':labels[row.lane][3];
+   const on=i===index;
+   if(i>0)art+=arrow(boxes[i-1],box,key,on,false,i>index||!!row.warn);
+   const cls='sa-local sa-step'+(i>index?' sa-after':'')+(row.warn?' sa-emph sa-alert':'');
+   const lines='<b>'+esc(row.title)+'</b><em>'+esc(row.badge)+'</em>';
+   cards+='<button type="button" aria-pressed="'+on+'" data-step="'+i+'" data-focus="l-'+i+'" class="'+cls+'" style="'+
+    sty(box.x-box.w/2,box.y-box.h/2,box.w,box.h,key)+';--fs:'+(narrow?11.5:13)+'px"><span class="sa-order">'+(i+1)+'</span>'+lines+'</button>';
+ }
+ return '<div class="sa-graphic" style="height:'+h+'px">'+strips+gridSvg(w,h,art,'','sa-lines')+cards+'</div>';
+}
+function overview(selected){
+ let cards='';
+ for(const [i,view] of views.entries()){
+   const parts=view.mini;
+   const slides=parts.map(([shape,name],n)=>{
+     const next=n===2?'':icon(n===0&&view.key==='both'?'left':'right');
+     const tone=shape==='pro'?'blue':shape==='air'?'mint':shape==='db'?'amber':view.color;
+     return '<span>'+drawing(shape,tone,33)+esc(name)+'</span>'+next;
+   }).join('');
+   cards+='<button type="button" class="sa-sheet" data-scene="'+i+'" aria-pressed="'+(selected===i)+'" style="--hue:'+v(view.color)+'">'+
+    '<span class="sa-celltitle"><span class="sa-index">'+pad(i+1)+'</span><span><b>'+view.short+'</b><em>'+esc(view.name.split(' · ')[0])+'</em></span></span>'+
+    '<span class="sa-circuit">'+slides+'</span><span class="sa-cell-foot">'+view.verdict+'</span></button>';
+ }
+ return '<div class="sa-wall">'+cards+'</div>';
+}
+function leaseChart(row,w){
+ const axis=55, end=w-16, x=t=>axis+(end-axis)*t/35;
+ const height=80;
+ let body='';
+ for(const n of [0,10,20,30,35]){
+   body+=path('M'+x(n)+' 8V55',v('line'),1,'stroke-dasharray="2 4"')+txt(x(n),73,n,11,v('sub'),'middle',500,true);
+ }
+ /** @type {[string,number,number,string][]} */
+ const periods=[['Pro #1',0,row.t<4?15:19,'blue'],['Air #2',20,row.until===0?22:35,'mint']];
+ for(const [i,[label,begin,limit,key]] of periods.entries()){
+   const y=18+i*26;
+   body+=txt(1,y+4,label,11.5,v(key),'start',600,true)+rect(axis,y-3,end-axis,6,3,mix('line',50,'transparent'));
+   if(row.t<begin)continue;
+   const span=x(limit)-x(begin), actual=x(Math.min(row.t,limit))-x(begin);
+   body+=rect(x(begin),y-4,span,8,3,mix(key,21,v('plate')));
+   if(actual>0)body+=rect(x(begin),y-4,actual,8,3,v(key));
+   body+=circ(x(begin),y,3.5,v(key))+path('M'+x(limit)+' '+(y-7)+'v14',v(key),1.6);
+ }
+ const cursor=x(row.t);
+ body+=path('M'+cursor+' 3V56',v('ink'),1.3,'stroke-dasharray="3 3"');
+ body+=circ(cursor,row.t>=20?44:18,4,v('plate'),'stroke="'+v('ink')+'" stroke-width="1.6"');
+ return gridSvg(w,height,body,'队列时钟 '+row.t+' 秒，'+row.owner+(row.until?' 有效期至 '+row.until+' 秒':' 已完成'));
+}
+
+// 取自 SayHi Code 0.12.2 文件的对应行，仅供只读展示。
+const sourceLines = {
+  "main.ts:573": [
+    "  register('cluster', action => clusterAction(action, confirm));"
+  ],
+  "project-watch.ts:66": [
+    "  async start() {",
+    "    this.room.watch = this.state;",
+    "    this.host.store.events.on('saved', this.checkSoon);",
+    "    if (this.state.options.routes.todo) {",
+    "      watchFile(join(this.project.root, taskFile), { interval: 1000 }, this.checkSoon);",
+    "    }",
+    "    this.heartbeat = setInterval(this.checkSoon, watchLimits.heartbeat * 1000);"
+  ],
+  "discussion.ts:95": [
+    "  const recent = topic.messages.slice(-roomLimits.recent).map(({ from, name, text, to, progress }) =>",
+    "    ({ from, name, text, to, progress }));",
+    "  const data = {",
+    "    request: latest.from === 'event' ? '分析项目事件，提出分工、需要人决定的问题和下一步建议。' : latest.text,",
+    "    files: [], topic: first.text, addressedTo: latest.to,",
+    "    member: { role: member.role, name: member.name, instructions: profile.instructions },",
+    "    skills, knowledge, personalMemories: memories, work: topic.work, recent,",
+    "    participants: room.members.map(({ role, name }) => ({ role, name })),",
+    "  };"
+  ],
+  "agent.ts:201": [
+    "    const selection = usePlan ? selectMemories('', [], defaultContext) : selectMemories(args.request, notes, options);",
+    "    const plan = planContext(options, systemPrompt(args), tools, data, selected, selection);",
+    "    content.push(...plan.memories);"
+  ],
+  "agent.ts:398": [
+    "    if (args.engine === 'desk') {",
+    "      if (!contextActivity) throw new ContextLimitError('缺少本轮上下文预算。');",
+    "      await runDeskCore(core, contextActivity);",
+    "    } else {",
+    "      const { runPiEngine } = await import('./pi-engine.js');",
+    "      await runPiEngine(core, model, () => !!changes);",
+    "    }"
+  ],
+  "agent-core.ts:104": [
+    "      else result = await executeTool(tools, call, signal);",
+    "      signal.throwIfAborted();",
+    "      if (options.reportOnly && result.isError) throw new TaskError(result.content[0].text);"
+  ],
+  "agent-core.ts:108": [
+    "      if (result.terminate && options.reviewCandidate) {",
+    "        const feedback = await options.reviewCandidate();",
+    "        signal.throwIfAborted();",
+    "        if (feedback) result = toolError(feedback);",
+    "      }"
+  ],
+  "runtime.ts:45": [
+    "export async function runRuntime(queue: RuntimeQueue, signal: AbortSignal, model?: ModelStep) {",
+    "  const owner = randomUUID();",
+    "  const mode = model ? 'full' : 'local';",
+    "  if (!queue.acquire(owner, mode)) throw new Error('已有后台进程持有租约，请先核对状态。');"
+  ],
+  "cluster-link.ts:96": [
+    "  call\u003cC extends Command>(command: C): Promise\u003cReply\u003cC>> {",
+    "    const next = this.tail.then(async () => {",
+    "      if (this.closed) throw new Error('队列连接已关闭。');",
+    "      if (this.local) return this.local.execute(command);",
+    "      const remote = this.remote ??= openSession(this.host);",
+    "      try {",
+    "        if (!this.identity) {",
+    "          const hello = await remote.request('');",
+    "          if (typeof hello.value !== 'string' || !hello.value) throw new QueueOffline();",
+    "          this.identity = hello.value;",
+    "        }",
+    "        const reply = await remote.request(this.identity, command);"
+  ],
+  "cluster-queue.ts:98": [
+    "  execute\u003cC extends Command>(command: C): Reply\u003cC> {",
+    "    this.db.exec('BEGIN IMMEDIATE');",
+    "    try {",
+    "      const now = Date.now();",
+    "      const expired = this.db.prepare(\"SELECT data FROM jobs WHERE status IN ('running','sending') AND until\u003c=?\").all(now);",
+    "      for (const row of expired) this.interrupt(unpack(row as Row), now, '租约过期');",
+    "      const result = this.dispatch(command, now);",
+    "      this.db.exec('COMMIT');",
+    "      return result as Reply\u003cC>;"
+  ],
+  "cluster-worker.ts:79": [
+    "export async function runClusterWorker(link: ClusterLink, name: string, stop: AbortSignal,",
+    "  ready: () => void, options: WorkerOptions = {}) {",
+    "  const worker: Member = { name: identifier(name), session: randomUUID(), planId: options.plan?.id ?? '' };",
+    "  await link.call({ type: 'join', worker });",
+    "  try {",
+    "    ready();",
+    "    while (!stop.aborted) {",
+    "      try {",
+    "        const job = await link.call({ type: 'claim', worker });",
+    "        if (job === 'stop' || stop.aborted) break;",
+    "        if (job !== 'wait') {",
+    "          await runLeased(link, worker, job, stop, options);"
+  ],
+  "cluster-worker.ts:17": [
+    "function audit(titles: string[]) {",
+    "  const issues: string[] = [];",
+    "  for (const [i, title] of titles.entries()) {",
+    "    const missing = [];",
+    "    if (!/@\\S+/.test(title)) missing.push('负责人');",
+    "    if (!/验收[：:]\\s*\\S/.test(title)) missing.push('验收条件');",
+    "    if (missing.length) issues.push((i + 1) + '. 缺' + missing.join('、') + ' · ' + title);",
+    "  }",
+    "  return ['共 ' + titles.length + ' 条待办，' + issues.length + ' 条格式待补充。', ...issues].join('\\n');",
+    "}"
+  ],
+  "runtime-agent.ts:78": [
+    "  const systemPrompt = draft",
+    "    ? '你是独立的方案复核者。对照需求找出遗漏、反例、不可执行的步骤和仍需人决定的事项，给出验收建议。'",
+    "    : '你是研发规划者。依据需求拟一份小步可执行的方案，写出边界、假设、风险和验收条件。';",
+    "  const instruction = systemPrompt + ' 只用中文回复。没有项目文件、执行权限或工具，不能声称已经实现、测试或者验收。';",
+    "  const context = { ...defaultContext, windowTokens: 16384 };",
+    "  const data = { request, files: [], priorPlan: draft || undefined };",
+    "  const { prompt, preview } = planContext(context, instruction, [], data, [], selectMemories('', [], context));"
+  ],
+  "agent-core.ts:67": [
+    "    if (options.reserveRequest) {",
+    "      await options.reserveRequest(signal);",
+    "      signal.throwIfAborted();",
+    "    }",
+    "    const response = stream(context, { signal, maxTokens: activity.outputLimit });"
+  ],
+  "agent.ts:264": [
+    "    run.signal.throwIfAborted();",
+    "    if (beforeSend) await beforeSend();",
+    "    run.signal.throwIfAborted();",
+    "    return fetch(request, { redirect: 'error', signal: AbortSignal.any([run.signal, request.signal]) });"
+  ],
+  "cluster-cli.ts:102": [
+    "      case 'audit': {",
+    "        if (!folder) throw new Error('请提供含 TASKS.md 的目录。');",
+    "        const root = await projectRoot(folder);",
+    "        const todos = await readTodos({ id: randomUUID(), name: basename(root), root });",
+    "        if (todos.issue || !todos.readable || !todos.events.length) throw new Error(todos.issue || '没有未完成待办。');",
+    "        const at = values.at ? Date.parse(values.at) : 0;",
+    "        if (!Number.isFinite(at)) throw new Error('请使用有效的 ISO 时间。');",
+    "        const job = await link.call({ type: 'submit', input: {",
+    "          kind: 'audit', id: identifier(arg), prefer: values.prefer ? identifier(values.prefer) : '', at,",
+    "          titles: todos.events.map(event => event.title),",
+    "        } });"
+  ],
+  "cluster-queue.ts:133": [
+    "  private submit(raw: ClusterInput, now: number) {",
+    "    const input = checkInput(raw);",
+    "    const row = this.db.prepare('SELECT data FROM jobs WHERE id=?').get(input.id) as Row | undefined;",
+    "    if (row) {",
+    "      const job = unpack(row);",
+    "      // 两次都用 checkInput 构造固定字段的快照。相同 ID 不允许偷换参数。",
+    "      if (JSON.stringify(job.input) !== JSON.stringify(input)) throw new Error('该编号已用于另一份内容、时间或分配，请换编号。');",
+    "      return visible(job);",
+    "    }",
+    "    const job: Stored = {"
+  ],
+  "cluster-queue.ts:179": [
+    "      const rows = this.db.prepare(`SELECT data FROM jobs WHERE kind='audit' AND status IN ('queued','retry')",
+    "        AND due\u003c=? ORDER BY due,rowid`).iterate(now);",
+    "      for (const row of rows) {",
+    "        const candidate = unpack(row as Row);",
+    "        if (this.offered(candidate, worker, now)) { job = candidate; break; }",
+    "      }",
+    "    }"
+  ],
+  "cluster-queue.ts:187": [
+    "    job.epoch++;",
+    "    job.attempts++;",
+    "    job.owner = worker.name;",
+    "    job.session = worker.session;",
+    "    job.until = now + leaseDuration;",
+    "    const step = job.input.kind === 'audit' ? '检查待办' : job.draft ? '复核' : '拟方案';",
+    "    this.save(job, now, 'running', worker.name + ' 领取 #' + job.epoch + ' · ' + step);",
+    "    return visible(job);"
+  ],
+  "cluster-worker.ts:55": [
+    "  let outcome: Outcome;",
+    "  try {",
+    "    if (job.input.kind === 'audit') {",
+    "      if (options.beforeAudit) await options.beforeAudit(signal);",
+    "      signal.throwIfAborted();",
+    "      outcome = { type: 'finish', output: audit(job.input.titles) };",
+    "    } else {",
+    "      if (!options.plan || worker.planId !== job.input.id) throw new JobFailure('该节点没有本任务的模型授权。');",
+    "      outcome = { type: 'finish', output: await options.plan.run(job, signal, reserve, verify) };"
+  ],
+  "cluster-queue.ts:136": [
+    "    if (row) {",
+    "      const job = unpack(row);",
+    "      // 两次都用 checkInput 构造固定字段的快照。相同 ID 不允许偷换参数。",
+    "      if (JSON.stringify(job.input) !== JSON.stringify(input)) throw new Error('该编号已用于另一份内容、时间或分配，请换编号。');",
+    "      return visible(job);"
+  ],
+  "cluster-queue.ts:300": [
+    "      job.result = command.output;",
+    "      this.save(job, now, 'done', worker.name + ' 提交 #' + job.epoch + '，结果已保存。');"
+  ],
+  "cluster-queue.ts:268": [
+    "    if (command.type === 'renew' || command.type === 'reserve') {",
+    "      const reserve = command.type === 'reserve';",
+    "      if (reserve && (job.status !== 'running' || job.input.kind !== 'plan' ||",
+    "          job.requests >= runtimeLimits.requests || worker.planId !== job.input.id)) return false;",
+    "      job.until = now + leaseDuration;",
+    "      if (reserve) {",
+    "        job.requests++;",
+    "        this.save(job, now, 'sending', worker.name + ' 已预留第 ' + job.requests + ' 次请求。');",
+    "      } else this.save(job, now, job.status);",
+    "      return true;"
+  ],
+  "cluster-worker.ts:49": [
+    "  const timer = setInterval(async () => {",
+    "    if (renewing || signal.aborted) return;",
+    "    renewing = true;",
+    "    await verify();",
+    "    renewing = false;",
+    "  }, 4000);"
+  ],
+  "cluster-queue.ts:262": [
+    "  private applyLease(command: LeaseCommand, worker: Worker, now: number) {",
+    "    // 一个事务里先查再改。睡眠后即使还没有继任者，已过期的旧代次也不能复活。",
+    "    const job = this.read(command.id);",
+    "    if (job.owner !== worker.name || job.session !== worker.session || job.epoch !== command.epoch ||",
+    "        job.until \u003c= now || (job.status !== 'running' && job.status !== 'sending')) return false;"
+  ],
+  "cluster-desktop.ts:52": [
+    "    const id = identifier(action.id);",
+    "    const prefer = action.prefer ? identifier(action.prefer) : '';",
+    "    const request = action.request.trim();",
+    "    if (!request || request.length > runtimeLimits.requestChars || looksSensitive(request)) throw new Error('请填写脱敏的任务正文。');",
+    "    if (await confirm('把需求放入共享队列？', [",
+    "      link.host + ' · ' + link.queueId + ' · ' + id, '优先节点 ' + (prefer || '不限'),",
+    "      '队列机明文保存需求、方案与复核意见，集群账户可阅读。仅提交不授权调用模型，不附文件。', request,",
+    "    ].join('\\n'), '确认共享')) {",
+    "      await link.call({ type: 'submit', input: { kind: 'plan', id, prefer, request, at: 0 } });",
+    "      notice = '已确认任务 ' + id + ' 在队列中。同编号同内容不会重复建单。';"
+  ],
+  "cluster-desktop.ts:93": [
+    "  const grant: Grant = {",
+    "    host: link.host, queueId: link.queueId, id, name: identifier(name), requestHash: digest(request), revision,",
+    "    target: { connectionId, model, name: endpoint.name, expiresAt: Date.now() + lifetime },",
+    "  };"
+  ],
+  "runtime-agent.ts:94": [
+    "    beforeSend: async () => {",
+    "      // 网关核对也会花时间。真正发出请求前再核对截止时间、连接、取消和租约。",
+    "      if (!await active() || sent || Date.now() >= target.expiresAt ||",
+    "          new Connections().revision(target.connectionId) !== revision) throw new Error('授权已变化。');",
+    "      sent = true;",
+    "    },"
+  ],
+  "cluster-queue.ts:294": [
+    "    } else if (job.input.kind === 'plan' && !job.draft) {",
+    "      job.draft = command.output;",
+    "      job.attempts = 0;",
+    "      job.due = now;",
+    "      this.save(job, now, 'queued', worker.name + ' 方案已提交，开放复核。');"
+  ],
+  "cluster-queue.ts:197": [
+    "  // 指定机器仅有首轮 8 秒优先权。复核优先留给另一位已获授权的参与者。",
+    "  private offered(job: Stored, worker: Worker, now: number) {",
+    "    if (job.epoch === 0 && job.input.prefer && job.input.prefer !== worker.name) return now >= job.due + 8000;",
+    "    if (job.draft && !job.attempts && worker.name === job.owner) return now >= job.due + 4000;",
+    "    return true;",
+    "  }"
+  ],
+  "runtime-agent.ts:102": [
+    "    await runDeskCore({",
+    "      systemPrompt: instruction, prompt, tools: [], signal, stream, report: () => {},",
+    "      reserveRequest: async () => reserve(),",
+    "      onMessage(message) {",
+    "        if (message.stopReason !== 'stop') throw new JobFailure('未得到完整文本，不能作为交付。');",
+    "        output = message.content.filter(part => part.type === 'text').map(part => part.text).join('').trim();",
+    "      },",
+    "    }, { ...preview.budget, outputLimit: runtimeLimits.output, requestLimit: 1, requests: [], compactedResults: 0 });"
+  ],
+  "cluster-desktop.ts:164": [
+    "        let current: string | undefined;",
+    "        try { current = new Connections().revision(target.connectionId); }",
+    "        catch { /* 连接已删除，退出本机节点，让其他已获授权的机器接手。 */ }",
+    "        if (job.input.kind !== 'plan' || job.input.id !== id || digest(job.input.request) !== grant.requestHash ||",
+    "            requests >= runtimeLimits.requests || Date.now() >= target.expiresAt || current !== revision) {",
+    "          stop.abort();",
+    "          throw new JobFailure('本机授权已变化。');",
+    "        }",
+    "        return executePlanStep(job.input.request, job.draft, target, revision, signal, async () => {"
+  ],
+  "runtime-agent.ts:110": [
+    "  } catch (error) {",
+    "    signal.throwIfAborted();",
+    "    if (error instanceof JobFailure) throw error;",
+    "    if (!sent) throw new JobFailure('发送前检查未通过，请核对授权、连接及网关。');",
+    "    if (status === 429 || status === 503) throw new JobFailure('模型服务返回 HTTP ' + status + '。', 'retry');",
+    "    if (status >= 400 && status \u003c 500 && status !== 408) throw new JobFailure('模型拒绝请求，HTTP ' + status + '。');",
+    "    throw new JobFailure('模型请求中断，未收到完整结果。', 'uncertain');",
+    "  }"
+  ],
+  "cluster-queue.ts:150": [
+    "  private interrupt(job: Stored, now: number, cause: string) {",
+    "    const note = job.owner + ' · #' + job.epoch + ' ' + cause;",
+    "    if (job.status === 'sending') this.save(job, now, 'uncertain', note + '，请求可能已发出，等人工核对。');",
+    "    else if (job.attempts >= runtimeLimits.attempts) this.save(job, now, 'failed', note + '，本阶段已达尝试上限。');",
+    "    else {",
+    "      job.due = now;",
+    "      this.save(job, now, 'queued', note + '，释放当前步骤，保留已提交的进度。');",
+    "    }",
+    "  }"
+  ],
+  "cluster-desktop.ts:70": [
+    "  } else if (action.type === 'cancel' || action.type === 'resume') {",
+    "    const resume = action.type === 'resume';",
+    "    if (await confirm((resume ? '已核对服务记录，允许重试 ' : '取消共享任务 ') + identifier(action.id) + '？',",
+    "      resume ? '前一次请求可能计费。保留请求计数和方案。仍在线且有授权的节点可以继续，否则需要重新授权。'",
+    "        : '所有节点将停止这项工作，已发请求无法撤回。', resume ? '允许重试' : '取消任务')) {",
+    "      await link.call({ type: action.type, id: action.id, epoch: action.epoch });",
+    "    }"
+  ],
+  "cluster-queue.ts:225": [
+    "          if (job.status !== 'uncertain' || job.attempts >= runtimeLimits.attempts || job.requests >= runtimeLimits.requests) {",
+    "            throw new Error('当前状态或剩余额度不允许重试。');",
+    "          }",
+    "          job.due = now;",
+    "          this.save(job, now, 'queued', '已人工核对，保留已用请求数，重新开放当前阶段。');"
+  ],
+  "cluster-queue.ts:270": [
+    "      if (reserve && (job.status !== 'running' || job.input.kind !== 'plan' ||",
+    "          job.requests >= runtimeLimits.requests || worker.planId !== job.input.id)) return false;",
+    "      job.until = now + leaseDuration;",
+    "      if (reserve) {",
+    "        job.requests++;",
+    "        this.save(job, now, 'sending', worker.name + ' 已预留第 ' + job.requests + ' 次请求。');",
+    "      } else this.save(job, now, job.status);"
+  ],
+  "runtime-agent.ts:114": [
+    "    if (status === 429 || status === 503) throw new JobFailure('模型服务返回 HTTP ' + status + '。', 'retry');",
+    "    if (status >= 400 && status \u003c 500 && status !== 408) throw new JobFailure('模型拒绝请求，HTTP ' + status + '。');",
+    "    throw new JobFailure('模型请求中断，未收到完整结果。', 'uncertain');"
+  ],
+  "cluster-queue.ts:283": [
+    "      } else if (command.policy === 'retry' && job.attempts \u003c runtimeLimits.attempts && job.requests \u003c runtimeLimits.requests) {",
+    "        const delay = 10_000 * 2 ** (job.attempts - 1);",
+    "        job.due = now + delay;",
+    "        this.save(job, now, 'retry', reason + ' ' + delay / 1000 + ' 秒后重试。');",
+    "      } else this.save(job, now, 'failed', reason);"
+  ],
+  "cluster-queue.ts:169": [
+    "    if (worker.planId) {",
+    "      const plan = this.read(worker.planId);",
+    "      if (plan.input.kind !== 'plan' || !['queued', 'retry', 'running', 'sending'].includes(plan.status)) return 'stop';",
+    "      if (plan.until || plan.due > now || !this.offered(plan, worker, now)) return 'wait';",
+    "      if (plan.requests >= runtimeLimits.requests) {",
+    "        this.save(plan, now, 'failed', '当前任务已用完模型请求额度。');",
+    "        return 'stop';",
+    "      }",
+    "      job = plan;"
+  ],
+  "cluster-link.ts:55": [
+    "    async request(queueId: string, command?: Command) {",
+    "      let timer: NodeJS.Timeout | undefined;",
+    "      try {",
+    "        child.stdin.write(JSON.stringify({ queueId, command }) + '\\n');",
+    "        const response = await Promise.race([",
+    "          incoming.next(),",
+    "          new Promise\u003cnever>((_, reject) => { timer = setTimeout(() => reject(new QueueOffline()), 9000); }),",
+    "        ]);",
+    "        if (response.done) throw new QueueOffline();",
+    "        return JSON.parse(response.value) as { value?: unknown; error?: string };",
+    "      } catch {",
+    "        close();",
+    "        throw new QueueOffline();"
+  ],
+  "cluster-worker.ts:93": [
+    "      } catch (error) {",
+    "        if (!(error instanceof QueueOffline)) throw error;",
+    "        // 下次问同一个队列。断线时不向本机库投递副本。",
+    "      }",
+    "      await sleep(2000, undefined, { signal: stop }).catch(() => {});"
+  ],
+  "cluster-link.ts:19": [
+    "        const { queueId, command } = JSON.parse(line);",
+    "        if (queueId && queueId !== queue.queueId) throw new Error('队列身份变化，请重新连接。');",
+    "        if (!queueId && command) throw new Error('未核对队列。');",
+    "        const value = command ? queue.execute(command) : queue.queueId;",
+    "        console.log(JSON.stringify({ value }));"
+  ],
+  "cluster-worker.ts:85": [
+    "    while (!stop.aborted) {",
+    "      try {",
+    "        const job = await link.call({ type: 'claim', worker });",
+    "        if (job === 'stop' || stop.aborted) break;",
+    "        if (job !== 'wait') {",
+    "          await runLeased(link, worker, job, stop, options);",
+    "          continue;",
+    "        }"
+  ],
+  "cluster-cli.ts:14": [
+    "function initialize() {",
+    "  const queue = new ClusterQueue(true);",
+    "  try {",
+    "    // 远端只运行队列机用户明确安装过的副本，源码同步不会自动替换服务。",
+    "    const target = join(clusterDir, 'queue.mjs');",
+    "    const source = import.meta.filename.endsWith('.mjs') ? import.meta.filename : join(import.meta.dirname, 'code-desk-cluster.mjs');",
+    "    const bytes = readFileSync(source);",
+    "    if (!existsSync(target)) writeFileSync(target, bytes, { mode: 0o600, flag: 'wx' });",
+    "    else if (!readFileSync(target).equals(bytes)) throw new Error('现有 queue.mjs 与本版不同。请先停用旧节点并备份脚本，再手动更换。');",
+    "    console.log('队列已初始化', queue.queueId, clusterDir);"
+  ],
+  "cluster-link.ts:99": [
+    "      if (this.local) return this.local.execute(command);",
+    "      const remote = this.remote ??= openSession(this.host);",
+    "      try {",
+    "        if (!this.identity) {",
+    "          const hello = await remote.request('');",
+    "          if (typeof hello.value !== 'string' || !hello.value) throw new QueueOffline();",
+    "          this.identity = hello.value;",
+    "        }",
+    "        const reply = await remote.request(this.identity, command);"
+  ],
+  "cluster-worker.ts:35": [
+    "  async function verify() {",
+    "    if (signal.aborted) return false;",
+    "    const start = Date.now();",
+    "    const ok = await link.call({ type: 'renew', ...lease }).catch(() => false);",
+    "    if (!ok || Date.now() - start >= leaseDuration) lost.abort();",
+    "    return ok && !signal.aborted;",
+    "  }"
+  ],
+  "cluster-queue.ts:265": [
+    "    if (job.owner !== worker.name || job.session !== worker.session || job.epoch !== command.epoch ||",
+    "        job.until \u003c= now || (job.status !== 'running' && job.status !== 'sending')) return false;"
+  ]
+};
+
+const piCompare={
+ process:['chord/src/node/workers/process.ts:52','Pi 用 fork 创建执行进程。SayHi Code 也能把 Worker 启动为独立进程，继续通过共享队列协调。'],
+ reserve:['durable/src/harness/scheduler.ts:1977','Pi 先做 #reserve，再到 #run。这里把确定执行权的短事务与锁外计算分开。'],
+ run:['durable/src/harness/scheduler.ts:2323','对照 #run。真正计算不应在队列的写事务中等待。'],
+ dedup:['durable/src/harness/submissions.ts:231','Pi 按会话和请求 ID 查已有记录。SayHi Code 用共享队列中的任务编号，并核对完整输入。'],
+ fence:['chord/src/jobs/job.ts:354','跟到第 356 行看 invocation.token.sealed 和旧 invocation。跨机版本用会话、代次、租期与状态识别旧执行。'],
+ stream:['ai/src/api/openai-completions.ts:652','streamSimple 负责模型协议。任务归属和是否允许计费由 SayHi Code 自己判断。']
+};
+const play=get('play'), jump=get('jump'), speedButton=get('speed');
+const prev=/** @type {HTMLButtonElement} */(get('prev'));
+const next=/** @type {HTMLButtonElement} */(get('next'));
+const chooser=/** @type {HTMLSelectElement} */(get('select'));
+const progress=/** @type {HTMLInputElement} */(get('step'));
+const canvas=get('canvas'), panel=get('now');
+const tabs=Array.from(root.querySelectorAll('button')).filter(button=>button.dataset.view);
+const source=/** @type {HTMLDetailsElement} */(get('source'));
+const player=/** @type {HTMLElement} */(root.querySelector('.sa-player'));
+const keyLine=get('key');
+let scene=0, index=0, mode='map', speed=1, timer=0, drawnWidth=0;
+chooser.innerHTML=views.map((view,i)=>'<option value="'+i+'">'+esc(view.name)+'</option>').join('');
+function explain(view,row){
+ const tone=row.warn?'bad':laneLabels(view)[row.lane][3];
+ const mark=row.warn?'warn':row.state.startsWith('done')?'check':'branch';
+ panel.style.setProperty('--focus',v(tone));
+ const route=laneLabels(view)[row.lane][0]+(row.t!==undefined?' · '+row.t+' 秒':'');
+ panel.innerHTML='<div class="sa-info-head"><strong>'+icon(mark)+esc(row.title)+'</strong><span>'+esc(route)+'</span><span class="sa-amount">'+esc(row.state)+'</span></div>'+
+  '<p class="sa-blurb">'+esc(row.note)+'</p><div class="sa-io"><div><b>输入</b>'+esc(row.input)+'</div>'+icon('right')+
+  '<div class="sa-call"><b>动作</b>'+esc(row.op)+'</div>'+icon('right')+'<div><b>结果</b>'+esc(row.output)+'</div></div>';
+ const n=Number(row.source.split(':')[1]);
+ get('loc').textContent='src/'+row.source;
+ get('code').innerHTML=sourceLines[row.source].map((line,i)=>
+  '<span class="sa-src-line"><i>'+(n+i)+'</i><span>'+esc(line)+'</span></span>').join('');
+ const pi=piCompare[row.pi];
+ const piStep={process:'rpc/3',reserve:'runtime/5',run:'runtime/7',dedup:'runtime/4',fence:'runtime/9',stream:'ai/6'}[row.pi];
+ get('pi').innerHTML=pi?'<b>Pi · packages/'+esc(pi[0])+'</b><div>'+esc(pi[1])+'</div>'+
+  '<a class="sa-pi-link" href="../atlas/#pi/'+piStep+'/code">展开 Pi 机制对照 →</a>':'';
+ get('pi').hidden=!pi;
+}
+function paintScene(){
+ const width=Math.floor(canvas.getBoundingClientRect().width);
+ if(width<1)return;
+ drawnWidth=width;
+ const view=views[scene],row=view.steps[index];
+ const focus=canvas.contains(document.activeElement)?document.activeElement.getAttribute('data-focus'):'';
+ canvas.innerHTML=mode==='scope'?overview(scene):mode==='flow'?lanes(view,index,width):diagram(view,index,width);
+ if(focus)Array.from(canvas.querySelectorAll('button')).find(button=>button.dataset.focus===focus)?.focus({preventScroll:true});
+ get('lease').hidden=view.key!=='take'||mode==='scope';
+ if(!get('lease').hidden){
+  get('owner').textContent=row.t+' 秒 · '+row.owner+(row.until?' · 截至 '+row.until+' 秒':' · 已释放');
+  const clock=get('clock');
+  clock.innerHTML=leaseChart(row,Math.max(1,Math.floor(clock.getBoundingClientRect().width)));
+ }
+}
+function render(){
+ const view=views[scene],last=view.steps.length-1,row=view.steps[index],wall=mode==='scope';
+ root.dataset.mode=mode;
+ for(const tab of tabs)tab.setAttribute('aria-pressed',String(tab.dataset.view===mode));
+ chooser.value=String(scene);
+ get('stamp').textContent='0.12.2 / Pi 1.10.0';
+ player.hidden=wall;
+ source.hidden=wall;
+ keyLine.hidden=wall;
+ panel.hidden=wall;
+ get('route').textContent=wall?'场景索引':view.short+' · '+(view.key==='all'?'模块导览':row.title);
+ get('subtitle').textContent=wall?'选择一张图查看关键步骤':view.sub;
+ progress.max=String(last);
+ progress.value=String(index);
+ progress.setAttribute('aria-valuetext','第 '+(index+1)+' 步，共 '+(last+1)+' 步，'+row.title);
+ progress.style.setProperty('--at',index/last*100+'%');
+ get('count').innerHTML='<strong>'+pad(index+1)+'</strong> / '+pad(last+1);
+ get('notches').innerHTML=view.steps.map((s,i)=>'<i class="'+(s.warn?'sa-warning':'')+'" style="left:'+(i/last*100)+'%;--tick:'+v(s.warn?'bad':i<=index?'aqua':'mut')+'"></i>').join('');
+ prev.disabled=index===0;
+ next.disabled=index===last;
+ const ended=!playing&&index===last;
+ play.innerHTML=icon(playing?'pause':ended?'replay':'play');
+ play.setAttribute('aria-label',playing?'暂停':ended?'重新播放':'播放');
+ speedButton.textContent=speed+'×';
+ speedButton.setAttribute('aria-label','当前播放速度 '+speed+' 倍，切换速度');
+ jump.hidden=!view.steps.some(s=>s.warn);
+ const keys=mode==='flow'?laneLabels(view).map(([title,sub,marker,tone])=>[tone,title]):view.key==='all'?[['blue','入口与节点'],['amber','队列'],['aqua','执行与通信'],['lilac','材料与工具'],['mint','检查'],['rose','事件']]:
+  [['blue','Pro'],['amber',view.key==='hub'?'hub 队列':'Air 队列'],['mint','Air 节点']];
+ if(view.steps.some(s=>s.warn))keys.push(['bad','异常']);
+ const hint=mode==='flow'?(view.key==='all'?'按编号阅读各分支':'按编号看时序'):(view.key==='all'?'选择模块定位源码':'双向线表示请求与返回');
+ keyLine.innerHTML=keys.map(([tone,label])=>'<span><i style="--dot:'+v(tone)+'"></i>'+label+'</span>').join('')+'<span class="sa-meta">'+hint+'</span>';
+ paintScene();
+ if(!wall)explain(view,row);
+}
+function pause(){
+ playing=false;
+ clearTimeout(timer);
+}
+function schedule(){
+ clearTimeout(timer);
+ if(!playing)return;
+ timer=window.setTimeout(()=>{
+   if(document.hidden){pause();render();return}
+   index++;
+   if(index>=views[scene].steps.length-1)pause();
+   render();
+   schedule();
+ },(views[scene].steps[index].warn?5200:4000)/speed);
+}
+function go(to){
+ pause();
+ index=Math.min(views[scene].steps.length-1,Math.max(0,to));
+ render();
+}
+function selectScene(n,focus){
+ scene=n;
+ if(mode==='scope')mode='map';
+ go(focus?views[n].target:0);
+}
+for(const tab of tabs)tab.addEventListener('click',()=>{
+ mode=tab.dataset.view;
+ go(index);
+});
+chooser.addEventListener('change',()=>selectScene(Number(chooser.value),false));
+prev.addEventListener('click',()=>go(index-1));
+next.addEventListener('click',()=>go(index+1));
+progress.addEventListener('input',()=>go(progress.valueAsNumber));
+jump.addEventListener('click',()=>{
+ const all=views[scene].steps;
+ const n=all.findIndex((row,i)=>i>index&&row.warn);
+ go(n>=0?n:all.findIndex(row=>row.warn));
+});
+play.addEventListener('click',()=>{
+ if(playing)pause();
+ else{
+  if(index===views[scene].steps.length-1)index=0;
+  playing=true;
+ }
+ render();schedule();
+});
+speedButton.addEventListener('click',()=>{
+ speed=speed===1?2:speed===2?0.5:1;
+ render();schedule();
+});
+canvas.addEventListener('click',event=>{
+ if(!(event.target instanceof Element))return;
+ const button=event.target.closest('button');
+ if(!button)return;
+ if(button.dataset.scene!==undefined){
+  selectScene(Number(button.dataset.scene),true);
+  tabs.find(tab=>tab.dataset.view==='map').focus({preventScroll:true});
+ }else if(button.dataset.step!==undefined)go(Number(button.dataset.step));
+});
+source.addEventListener('toggle',()=>{if(source.open&&playing){pause();render()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing){pause();render()}});
+new ResizeObserver(()=>{
+ const width=Math.floor(canvas.getBoundingClientRect().width);
+ if(width>0&&width!==drawnWidth)paintScene();
+}).observe(canvas);
+
+// 讲义可以直接指向某张图的某一步，片段中的序号从 1 开始。
+function openChapter(){
+ const [key,display,stepNumber]=location.hash.slice(1).split('/');
+ const n=views.findIndex(view=>view.key===key);
+ if(n<0){render();return}
+ scene=n;
+ mode=display==='flow'?'flow':'map';
+ const number=Number(stepNumber);
+ go(Number.isInteger(number)&&number>=1?number-1:views[scene].target);
+}
+window.addEventListener('hashchange',openChapter);
+openChapter();
+})();
+</script>
+</body>
+</html>

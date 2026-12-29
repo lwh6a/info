@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>实战 11 · 一条待办怎样唤醒 Agent 团队 · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css"></head>
+<body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
+<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/11">查看对应动图 ↗</a></nav><div class="check">项目实战 11 · 本文保留当时的版本和旧称 Code Desk。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 11 · 一条待办怎样唤醒 Agent 团队</h1>
+<p>上午 10 点，你给订单项目开了半小时值守。10 点 05 分，一位同事通过项目里的 <code>TASKS.md</code> 加了一条需求。10 点 06 分，产品 Agent 在群里问你“这次只显示取消资格，还是也允许点击取消？”此时你还没给客户端发过一句话。</p>
+<p>这几分钟里，谁发现了需求？谁决定应该花模型额度？如果你一直没回答，什么机制会阻止团队继续推演尚未确认的决定？</p>
+<p>本课用 Pi 1.10.0 和 Code Desk 0.10.0 的源码回答这三个问题。案例是按源码推演的教学示例。本次只做编译、打包和静态核对，未向真实模型发消息，未执行测试或运行客户端联调。实际发言、接话顺序和费用取决于所选模型。</p>
+<h2>0. 先动手观察三次保存</h2>
+<p>先退出旧版客户端。用 IDEA 和 Code Desk 打开同一份 11-order-watch 练习目录 的副本。打开左侧 <strong>事件与值守</strong>，选择新待办由产品优先接话，保留 <strong>本机提醒</strong>，核对项目后开启。先留意最近检查时间。</p>
+<p>打开 TASKS.md。最初已经有一条未勾选的待办。下面三次操作都不用模型。</p>
+<table>
+<thead>
+<tr>
+<th>你在 IDEA 中做的事情</th>
+<th>应当观察哪个现象</th>
+<th>对应代码</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>原样保存</td>
+<td>同一标题仍只占一行。没有新讨论。</td>
+<td><code>src/project-watch.ts:140</code></td>
+</tr>
+<tr>
+<td>追加下方的订单待办并保存</td>
+<td>主窗口出现提醒，右侧展示项目事件及需要确认的问题。</td>
+<td><code>src/project-events.ts:11</code></td>
+</tr>
+<tr>
+<td>把这行改成已完成并保存</td>
+<td>此项从当前列表移除。如果先前点过“带到群里”，历史议题仍在。</td>
+<td><code>src/project-watch.ts:154</code></td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-md">- [ ] 订单列表要显示可取消提示，哪些状态允许显示？
+</code></pre>
+<p>本机提醒里的问题由明确规则生成。想观察大模型真实发言，可以在熟悉外发范围后再做第 8 节。先读懂“没有任何模型请求时，程序做了哪些事情”，会更容易理解后半节。</p>
+<h2>1. 先读 Pi 的 41 行文件触发示例</h2>
+<p>在 IDEA 里打开 <code>&lt;教学目录&gt;/pi-1.10.0</code>，按两次 Shift，搜索 <code>file-trigger.ts</code>。用 ⌘L 直接跳到行号，⌘B 跟进定义。Code Desk 源码在 Pro 的 <code>&lt;工程目录&gt;/coding-desk</code>，Air 上是 <code>&lt;工程目录&gt;/coding-desk</code>。如果想看本课实际改了什么，打开 0.9.0 到 0.10.0 的逐行差异。</p>
+<h3>1.1 谁在等外部事件</h3>
+<p>看 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/file-trigger.ts#L15">file-trigger.ts 第 15 行</a>。顺着这几行走。</p>
+<ol>
+<li><code>pi.on(&quot;session_start&quot;, …)</code> 在会话启动时安装监听。</li>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/file-trigger.ts#L18">第 18 行</a> 调用 Node 的 <code>fs.watch</code>，由文件系统变化触发回调。等待期间，模型没有参与监听。</li>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/file-trigger.ts#L22">第 22 行</a> 通过 <code>pi.sendMessage</code> 提交一条带 <code>customType</code> 的消息。</li>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/file-trigger.ts#L28">第 28 行</a> 设置 <code>triggerTurn: true</code>，表达希望让模型回应的意图。</li>
+<li>示例随后清空触发文件。这里用一次性信箱演示。项目的任务清单需要保留原文，我们只读，并用状态去重。</li>
+</ol>
+<p>这个示例适合跟读，不要把实际公司的需求文件接给它。它选择了固定临时路径，直接采用内容并写回，缺少本课涉及的授权、预算和去重流程。</p>
+<h3>1.2 消息怎样进入一个新回合</h3>
+<p>从 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L3632">AgentSession 绑定扩展 API</a> 跳到 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L2547">sendCustomMessage</a>。这里把扩展消息标记为 <code>role: &quot;custom&quot;</code>，再根据会话状态选择行为。看这一段时，先把“消息展示出来”和“模型又工作了一次”分别计数。</p>
+<table>
+<thead>
+<tr>
+<th>状态或参数</th>
+<th>Pi 的处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>deliverAs: &quot;nextTurn&quot;</code></td>
+<td>放进下一轮待用消息，当前不启动。</td>
+</tr>
+<tr>
+<td>正在流式生成，且没有明确关闭触发</td>
+<td>根据 <code>deliverAs</code> 用 <code>followUp</code> 或 <code>steer</code> 排队。</td>
+</tr>
+<tr>
+<td>当前空闲并要求 <code>triggerTurn</code></td>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L2573">第 2573 行</a> 用自定义消息调用 <code>_startRun</code>。在派发 settled 事件期间到来的启动请求先延后。</td>
+</tr>
+<tr>
+<td>生成中且 <code>triggerTurn: false</code></td>
+<td>等当前轮的工具结果齐备再追加，维持调用与结果配对。</td>
+</tr>
+<tr>
+<td>空闲且没有要求触发</td>
+<td>只把自定义消息追加进会话。</td>
+</tr>
+</tbody>
+</table>
+<p>也可以对照 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L2619">sendUserMessage</a>。那条路径将输入交给 <code>prompt</code>，标记 <code>source: &quot;extension&quot;</code>。第十一课专门保留 <code>from: 'event'</code>，便于区分实际用户发言和外部观察。</p>
+<h3>1.3 三种“事件”分别在哪一层</h3>
+<table>
+<thead>
+<tr>
+<th>源码</th>
+<th>能看见的事情</th>
+<th>阅读时关注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts#L275">Agent.subscribe</a></td>
+<td>Agent 开始、消息、工具、回合和结束</td>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts#L575">processEvents</a> 先更新运行状态，<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts#L620">第 620 行</a> 按订阅顺序等待监听器。</td>
+</tr>
+<tr>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/event-bus.ts#L12">扩展事件总线</a></td>
+<td>扩展之间自定义频道的消息</td>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/event-bus.ts#L21">示例订阅</a> 与 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/event-bus.ts#L31">发布</a>。底层用 EventEmitter，发布者不会等异步回调全部结束。</td>
+</tr>
+<tr>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/file-trigger.ts#L18">文件触发</a> 和 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/mac-system-theme.ts#L32">定时轮询</a></td>
+<td>程序外部的变化、时间流逝</td>
+<td>外部信号可以转成通知、一次状态检查，也可以再决定启动模型。记得在 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/mac-system-theme.ts#L41">session_shutdown</a> 清理定时器。</td>
+</tr>
+</tbody>
+</table>
+<p>这里有个调度细节。Pi 的 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L329">agent_end</a> 表示循环发出了最后一个事件。此时监听器仍可能在保存数据。继续看 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/src/core/agent-session.ts#L1166">AgentSession 对 agent_settled 的处理</a>。如果一个监听器在结束时直接启动下一轮，就可能和上轮的收尾撞在一起。Code Desk 选择先记下事件，手动操作结束后再从最新状态作判断。</p>
+<h2>2. Code Desk 增加的三层循环</h2>
+<pre><code class="language-text">项目记录保存 ─┐
+TASKS.md 变化 ├─→ ProjectWatch.check    现在有新事实吗，是否有权发起讨论
+本机心跳 ─────┘         │
+                       ├─→ 本机问题，等待人决定
+                       └─→ ProjectWatch.run
+                            └─→ Discussion.run      第十课，轮到谁接话
+                                 └─→ speak
+                                      └─→ runDeskCore    第四课，调用模型与本地工具
+                                           └─→ reserveRequest
+                                                └─→ streamSimple
+</code></pre>
+<p>外层等待的是事件，中间层管理发言顺序，内层处理一次执行。三层的停止条件相互独立。一个成员说完，其他成员还能接着说。一个议题结束，值守还可以继续等待下一件事。授权一旦撤销，在途的自动讨论也必须停下。</p>
+<h2>3. 谁订阅，谁发布，谁取消</h2>
+<p>打开 <code>src/project-watch.ts:66</code>。这里的 <code>start()</code> 只在你核对一次本机或自动值守后执行。建议先看这三行真实源码。</p>
+<pre><code class="language-ts">this.host.store.events.on('saved', this.checkSoon);
+watchFile(join(this.project.root, taskFile), { interval: 1000 }, this.checkSoon);
+this.heartbeat = setInterval(this.checkSoon, watchLimits.heartbeat * 1000);
+</code></pre>
+<p>中间一行只有选中“新待办”才执行。第三行是心跳。它的含义是隔一段时间核对一次本机状态。</p>
+<h3>3.1 项目保存事件</h3>
+<p>从 <code>src/store.ts:53</code> 读到 <code>src/store.ts:55</code>。WorkspaceStore 先把项目数据保存到 <code>projects.json</code>，成功后再发出 <code>saved</code>。这个通知没有携带整份项目记录。</p>
+<p>设想后端做完差异后，用户决定编译。<code>src/main.ts:422</code> 把本次编译状态写成运行中。结果返回后，状态可能变成通过、失败、过期或停止。若每次写入都直接调用模型，模型就会看见过程中的多个临时版本。我们只把保存当成“值得再检查一次”的信号。</p>
+<p>群讨论记录通过 <code>ProjectRooms.save</code> 写入 <code>rooms.json</code>，与项目记录分开。一位成员在群里发言，不会因为保存了自己的发言而触发新的工作事件。这一点能避免最简单的自我唤醒循环。</p>
+<h3>3.2 文件事件</h3>
+<p><code>src/project-events.ts:11</code> 的 <code>readTodos</code> 只读当前项目根目录 <code>TASKS.md</code>。通过 <code>src/workspace.ts:93</code> 复用预览的路径、UTF-8、大小、普通文件、链接与疑似凭据检查。不会全文扫描项目，亦不会改动待办。</p>
+<p>这里选用 Node 的 <code>watchFile</code>，约每秒检查一次文件状态。文件不存在时可以等它出现。它与 Pi 示例的 <code>fs.watch</code> 实现方式不同，都是把变化交给回调。约 500 毫秒的合并窗口会吸收同一次编辑造成的多次通知。<strong>这里关注最终仍然存在的任务</strong>。一行文字若在两次观察之间迅速出现又消失，可能不会被记录。</p>
+<p><code>src/project-events.ts:19</code> 识别单行 <code>- [ ] 标题</code>，去掉首尾空白。相同标题只保留一条，修改后的标题属于另一项。超过 200 字符的单项跳过，超过 40 条不同的合格标题时只在本机列前 40 条，暂停这份文件的自动外发。文件恢复可读后先重新建立文件基线。匹配按行进行，并不解析 Markdown 的代码块语义。</p>
+<h3>3.3 心跳为什么有必要</h3>
+<p>如果清单已经生成，十分钟没人核对，期间可能完全没有文件变化或保存事件。程序需要一只时钟。<code>src/project-watch.ts:72</code> 每 30 秒请求一次本机检查。<code>src/project-events.ts:92</code> 用当前时间和 <code>session.updatedAt</code> 的差值判断是否达到停滞阈值。</p>
+<p>心跳只检查已有记录。没有新事项就不会进入模型调用。窗口处于后台、系统睡眠、机器忙碌或有人工操作时，检查可能延迟。这里的“停滞”指 Code Desk 中仍待处理的阶段一段时间没有更新，无法推断人在 IDEA、Git 或其他系统里做了多少工作。</p>
+<h3>3.4 生命周期的另一半</h3>
+<p>再跳到 <code>src/project-watch.ts:83</code>。<code>detach</code> 取消保存订阅和文件监听、清除三个定时器、清空排队标记并取消进行中的自动请求。<code>src/room.ts:47</code> 处理意外退出后的旧记录。你能回看此前的讨论，下一次外发仍需重新授权。</p>
+<h3>3.5 你没点发送，窗口为什么也能显示问题</h3>
+<p>用第四条事件路径把前后端连起来。<code>src/project-watch.ts:97</code> 的 <code>publish</code> 每次都会调用 <code>host.notify</code>。主进程在 <code>src/main.ts:788</code> 把当前讨论群状态发到 <code>room-update</code>。预加载脚本 <code>src/preload.cts:38</code> 用 <code>onRoom</code> 暴露订阅接口，同时返回解除监听的方法。React 在 <code>src/renderer.tsx:318</code> 订阅这个通道，核对项目 ID 后更新当前界面。组件卸载时取消订阅。最后由 <code>src/watch-dialog.tsx:178</code> 根据正在发言、等你决定、已有纪要或还有待办的状态选择提示。</p>
+<p>这条链解释了两个容易混在一起的动作。<code>saved</code> 提醒调度器“项目数据有变化”，<code>room-update</code> 只告诉界面“把当前讨论状态显示出来”。主窗口可以持续收到提醒，不需要你先按发送，也不会仅仅因为刷新了界面就再去问一次模型。这里的提示出现在应用窗口内。</p>
+<h2>4. 从一次变化，推导出真正值得处理的事件</h2>
+<h3>4.1 从证据判断进度</h3>
+<p><code>src/project-events.ts:46</code> 的 <code>currentStep</code> 读取真实记录。<code>src/project-events.ts:84</code> 只检查本项目各会话的最后一轮。没有拿聊天里的“已经完成”当证明。</p>
+<table>
+<thead>
+<tr>
+<th>界面看到的现象</th>
+<th>本机依据</th>
+<th>应该追问什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>任务待核对</td>
+<td>规划就绪，尚无差异</td>
+<td>哪些验收条件或分工需要人确认？</td>
+</tr>
+<tr>
+<td>评估或规划受阻</td>
+<td>规划状态、执行记录、候选评估结果</td>
+<td>要补哪类依据，是否需要修订？</td>
+</tr>
+<tr>
+<td>差异待审批</td>
+<td>待审候选，没有明确阻断</td>
+<td>逐文件审阅时先核对什么？</td>
+</tr>
+<tr>
+<td>写入未完成</td>
+<td>真实回执未完整写入</td>
+<td>哪些文件的实际状态还没核实？</td>
+</tr>
+<tr>
+<td>编译失败</td>
+<td>编译记录与 <code>compileSatisfied</code></td>
+<td>哪项诊断应该由你选出来？</td>
+</tr>
+<tr>
+<td>已写入待验收</td>
+<td>写入完整、没有未满足的编译要求、部分 T 编号未验收</td>
+<td>还差哪些业务证据？</td>
+</tr>
+<tr>
+<td>进度停滞</td>
+<td>上述待处理的正常阶段超过时间阈值</td>
+<td>是否需要改变优先级或请求协助？</td>
+</tr>
+</tbody>
+</table>
+<p>运行中或用户停止的步骤跳过。明确受阻优先于停滞。全部验收后不再生成待验收提醒。未编译和编译通过会明确区分。进度事件里只放程序生成的阶段、数量或 T 编号。会话 ID 在本机负责回跳，源码、真实需求、路径和完整编译日志不进入事件摘要。</p>
+<h3>4.2 一次保存可能引来多个通知</h3>
+<p>在 <code>src/project-watch.ts:115</code> 观察 <code>pending</code> 和 <code>checking</code>。前者合并短时间内的触发，后者防止重复检查。正在人工操作时稍后再尝试，检查完成后还会核对当前是否允许调度。订阅只决定哪些事情值得关注，触发次数和实际工作次数可以不同。</p>
+<p>下面几个字段能帮你理解去重。</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>解决的问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>key</code></td>
+<td>是否是同一项工作？待办使用标题摘要，进度组合轮次、候选、编译时间和阶段。</td>
+</tr>
+<tr>
+<td><code>seen</code></td>
+<td>同次值守已经见过这个事件类型和这项工作吗？重复保存、删除后又放回同名标题都不会反复计费。</td>
+</tr>
+<tr>
+<td><code>queued</code></td>
+<td>这是本次预授权范围内可等待处理的新事件吗？</td>
+</tr>
+<tr>
+<td><code>topicId</code></td>
+<td>是否已转为某个议题？有了议题，就不要重新派一次。</td>
+</tr>
+<tr>
+<td><code>waitingFor</code></td>
+<td>当前付费队列是否要等人拍板？</td>
+</tr>
+</tbody>
+</table>
+<p>打开 <code>src/project-watch.ts:131</code>，看首次检查怎样建立基线。即使已经授权自动讨论，旧事项也先仅列为本机提醒。有些旧事项在此后第一次超过停滞阈值，若订阅了停滞，这会产生一次新的时间事件。</p>
+<p>再看 <code>src/project-watch.ts:140</code>。没有处理过的进度可以升级成停滞提醒。若它已经排队、已交接或被忽略，就保留已有项。这样，正在讨论一份差异时跨过停滞阈值，原来的群讨论不会被打断再启动。</p>
+<p><code>src/project-watch.ts:166</code> 是本课第一个关键断点。此处同时要求值守有效、允许自动讨论、有待处理项、已完成首次检查、没有其他自动议题、没有等人回答、没有手动操作。只有这些条件同时成立才能进入 <code>run</code>。</p>
+<h2>5. 团队怎样主动接话，又怎样停下来等人</h2>
+<h3>5.1 从事件创建议题</h3>
+<p>回忆 <a href="../lab-10/">第十课的讨论群</a>。当时由你发第一句话。现在转到 <code>src/project-events.ts:103</code>，看 <code>eventTopic</code> 组装的第一条消息。</p>
+<pre><code class="language-ts">from: 'event', name: '项目事件 · ' + eventLabels[item.kind], time: item.time,
+text: item.title + '\n' + item.question, to: room.watch!.options.routes[item.kind],
+</code></pre>
+<p>你可以把它理解成一张放到群里的工作单。<code>from</code> 记录来源，<code>to</code> 是希望优先回应的岗位。<code>topic.next</code> 仍从 <code>lead</code> 开始，所以产品优先接话的意思是主持人分工后轮到产品。<code>origin</code> 另外保留本机回跳所需的会话 ID、自动讨论标志和预算。没有人把文件作者冒充成你。</p>
+<ul>
+<li>点击 <strong>带到群里</strong> 时，<code>src/main.ts:548</code> 只创建一个暂停的议题。你能先读，到这里仍没有模型请求。</li>
+<li>若本次已授权自动讨论，<code>src/project-watch.ts:174</code> 会创建议题、运行 ID 和取消信号，取得本次允许的连接，调用已有的 <code>Discussion.run</code>。同一时间只有一个自动议题在发言。</li>
+</ul>
+<h3>5.2 模型可以决定什么</h3>
+<p>看 <code>src/discussion.ts:208</code> 的外层循环。它按 <code>topic.next</code> 找成员，再从 <code>src/discussion.ts:81</code> 进入 <code>speak</code>。每次只给当前成员一个发言工具，参数先由自研 Core 校验。</p>
+<table>
+<thead>
+<tr>
+<th>当前任务</th>
+<th>这次提供的工具</th>
+<th>程序拿到的结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>主持人开场</td>
+<td><code>assign_discussion</code></td>
+<td>四份分工，第一位接话人</td>
+</tr>
+<tr>
+<td>产品、前端、后端或复核汇报</td>
+<td><code>post_update</code></td>
+<td>具体产出或缺口，状态，希望谁继续</td>
+</tr>
+<tr>
+<td>主持人收尾</td>
+<td><code>moderate</code></td>
+<td>补问、等人决定或尝试形成纪要</td>
+</tr>
+</tbody>
+</table>
+<p><code>src/discussion.ts:195</code> 会优先采用事件或用户指定的岗位。成员可以主动追问同事。每位已经发言的成员最多额外受邀一次，插话重新建立安排。若方案在复核后变了，<code>src/discussion.ts:172</code> 会将复核标回待处理。即使主持人说“结束”，仍有待交付岗位时，程序会继续安排发言。没有人可以通过一个发言工具替另一位交付。</p>
+<h3>5.3 为什么需要一个结构化的“问人”动作</h3>
+<p>设想产品读到“订单列表显示可取消提示”，不确定是否包含执行取消的按钮。下面是一个符合 <code>post_update</code> 参数定义的示例。</p>
+<pre><code class="language-json">{
+  &quot;text&quot;: &quot;列表这次只显示可取消提示，还是也要允许点击取消？&quot;,
+  &quot;result&quot;: &quot;尚未确定本次是否包含实际取消操作。&quot;,
+  &quot;status&quot;: &quot;blocked&quot;,
+  &quot;next&quot;: &quot;user&quot;,
+  &quot;memory&quot;: &quot;&quot;
+}
+</code></pre>
+<p>如果只有一句问话，程序不知道该继续还是等人。<code>src/discussion.ts:159</code> 的 <code>receive</code> 把 <code>status</code> 存进产品自己的分工。<code>src/discussion.ts:182</code> 看到 <code>next === 'user'</code>，就把议题设成 <code>waiting</code> 并退出发言循环。即使没有明确要求等人，主持人试图结束时仍有阻塞且没有待处理岗位，也会等待。</p>
+<p>再看 <code>src/project-watch.ts:227</code>。如果值守仍有效、余额够开下一个议题，调度器还会记住 <code>waitingFor</code>。第一层暂停当前议题，第二层暂停全组后续自动请求。期间新工作照常登记，授权的时钟继续走。</p>
+<h3>5.4 人可以什么时候参与</h3>
+<ol>
+<li><strong>有人正在说话</strong>。群里输入“@后端 只展示提示，先说明最小判断方法”。<code>src/main.ts:533</code> → <code>src/project-watch.ts:106</code> 核对运行 ID 和议题 ID。<code>src/discussion.ts:143</code> 记录新要求，取消当前旧发言并更新下一位。点名保留原分工并重置进度，发给全群交给主持人重新分配。后续自动发言仍用原额度，已尝试的请求不退回。</li>
+<li><strong>团队正在等你</strong>。点 <strong>去回答</strong>，在原议题补充范围，按手动讨论的新确认范围继续。手动这一轮可带成员匹配的知识和记忆，有独立的请求上限。若它再次停在等人状态，队列仍要等。</li>
+<li><strong>暂时没法决定</strong>。点 <strong>略过提问</strong>，本机标记此提醒已忽略。下一次核对时可以继续处理其余排队项。原群聊保留，业务问题仍未答复。原待办已勾选或对应阶段消失时也会解除这处等待。</li>
+<li><strong>不想再外发</strong>。点 <strong>停止值守</strong>。已交给服务的内容无法撤回。以后再开会按当时的项目状态重新建立基线。</li>
+</ol>
+<h2>6. 把权限和额度放在调用路径上</h2>
+<h3>6.1 确认一次，到底允许了什么</h3>
+<p>先读 <code>src/main.ts:755</code>。主进程从当前项目和已配置的连接取真实信息，再展示系统确认框。<code>src/project-watch.ts:14</code> 会按允许的事件、角色和数值范围重建选项。下面对应一份界面选择示例，连接和模型位置是占位值，无需手动编辑配置。</p>
+<pre><code class="language-json">{
+  &quot;routes&quot;: { &quot;todo&quot;: &quot;product&quot;, &quot;blocked&quot;: &quot;backend&quot;, &quot;idle&quot;: &quot;reviewer&quot; },
+  &quot;minutes&quot;: 30,
+  &quot;idleMinutes&quot;: 10,
+  &quot;auto&quot;: {
+    &quot;connectionId&quot;: &quot;选中的连接 ID&quot;,
+    &quot;model&quot;: &quot;该连接的模型 ID&quot;,
+    &quot;limit&quot;: 12,
+    &quot;shareMethods&quot;: false
+  }
+}
+</code></pre>
+<p>这份选择订阅三类事件，跳过普通进度变化。<code>auto</code> 整段缺省时只做本机提醒。当前实现允许值守 1 至 120 分钟、停滞阈值 1 至 60 分钟。自动讨论全组共 6 至 30 次请求，每议题最多 10 次。独立连接可使用已核准的成员模型，Kun 网关要求与所选模型一致并检查上游。修改值守连接或成员资料会停止相关自动授权。</p>
+<p>接着看 <code>src/discussion.ts:88</code>。自动讨论会先构造一份精简成员资料，再走第十课的材料选择逻辑。</p>
+<table>
+<thead>
+<tr>
+<th>部分</th>
+<th>自动讨论时的处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>发往已确认服务</td>
+<td>待办标题或程序生成的进度摘要、本机问题、岗位与成员名、分工、本议题最近发言和你的插话，另有系统说明和工具定义</td>
+</tr>
+<tr>
+<td>额外勾选后发送</td>
+<td>发言者的自定义职责和技能</td>
+</tr>
+<tr>
+<td>不自动附加</td>
+<td>其他议题、普通会话、知识库、长期记忆、项目文件、编译原始日志</td>
+</tr>
+<tr>
+<td>工具权限</td>
+<td>只能发言。不能直接读项目、写文件、运行命令、编译或批准变更</td>
+</tr>
+</tbody>
+</table>
+<p>注意“标题”本身就可能包含敏感内容。任何有权修改这个文件的人都可能引入新标题。只对可信项目启用自动外发，含内部订单号或客户资料时先用本机提醒。自定义技能、成员名和你的插话也可能含敏感信息。议题和事件记录在本机 <code>rooms.json</code>，有文件权限限制，未额外做内容加密。</p>
+<h3>6.2 为什么预算要在 Agent Core 里面扣</h3>
+<p>假设只在创建议题时扣 1 次。一个主持人、四位成员和一次收尾实际最少需要 6 次才能完整走一遍，其间还可能插话或要求补充。若只在模型返回成功后扣，中途取消的请求就会漏记。</p>
+<p>打开 <code>src/agent-core.ts:67</code>。这是本课在第四课自研循环里加入的关键调用。上下文已经调整好，在真正进入模型流之前，先尝试占用一次额度。</p>
+<pre><code class="language-ts">if (options.reserveRequest) {
+  await options.reserveRequest(signal);
+  signal.throwIfAborted();
+}
+const response = stream(context, { signal, maxTokens: activity.outputLimit });
+</code></pre>
+<p>在 IDEA 中按下面的顺序追一次请求。</p>
+<ol>
+<li><code>src/discussion.ts:117</code> 将自动讨论的 <code>reserve</code> 传给 <code>runDeskCore</code>。每名成员这次只允许一次请求，发言工具提交后结束。</li>
+<li><code>src/project-watch.ts:203</code> 检查来源、期限、取消和剩余额度。全组的 <code>state.used</code> 和本议题的 <code>topic.origin.requests</code> 各加一。</li>
+<li><code>src/discussion.ts:120</code> 再更新本轮请求数，发布并保存进度。若 <code>src/project-watch.ts:97</code> 无法保存，撤销授权、取消运行，检查取消信号后阻止后续发送。</li>
+<li><code>src/agent.ts:270</code> 创建模型客户端，<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/api/openai-completions.ts">Pi 的协议层</a> 负责流式通信。<code>src/agent.ts:286</code> 使用 <code>streamSimple</code>，这条路径设置 <code>maxRetries: 0</code>。</li>
+<li>发言返回后，<code>src/discussion.ts:224</code> 再次调用 <code>checkSource</code>，才在 <code>src/discussion.ts:226</code> 接受结果。对待办会重新读取清单核对标题。进度事件在每次调度检查中核对是否仍存在。停止、到期或已发现来源消失时，迟到的结果不能接着推动分工。</li>
+</ol>
+<p>这里的上限是<strong>客户端允许尝试的请求次数</strong>。自动发言用 16,384 Token 的本地规划窗口，每次请求的输出上限为 2,048 Token。输入是估算值，模型价格、缓存、实际 Token 和服务商的结算方式都会影响金额。失败或取消后不会归还已占的次数。它不能保证“最多只花十元”。如需金额上限，应另在服务商或网关设置硬额度。</p>
+<h2>7. 用两件事看懂一次授权</h2>
+<p>假设只订阅新待办，开启 30 分钟、12 次请求的自动讨论。下面演算一种可能的次序，实际模型会选择不同的问题与接话人。A 是“是否提供取消按钮”，B 是“列表里如何展示支付时间”。</p>
+<table>
+<thead>
+<tr>
+<th>时刻</th>
+<th>你看到的变化</th>
+<th>实际处理</th>
+<th>全组已用 / 剩余</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>10:00</td>
+<td>开始时已有一项</td>
+<td>建立基线</td>
+<td>0 / 12</td>
+</tr>
+<tr>
+<td>10:00:30</td>
+<td>没有新工作</td>
+<td>心跳只在本机检查</td>
+<td>0 / 12</td>
+</tr>
+<tr>
+<td>10:01</td>
+<td>同事加了 A</td>
+<td>主持人分工</td>
+<td>1 / 11</td>
+</tr>
+<tr>
+<td>10:02</td>
+<td>产品提出问题</td>
+<td>产品发言，<code>next = user</code></td>
+<td>2 / 10</td>
+</tr>
+<tr>
+<td>10:03</td>
+<td>同事又加了 B</td>
+<td>B 在队列里等待，没有人替你做决定</td>
+<td>2 / 10</td>
+</tr>
+<tr>
+<td>10:04</td>
+<td>你暂时略过 A</td>
+<td>下一次核对后，B 的主持人分工</td>
+<td>3 / 9</td>
+</tr>
+<tr>
+<td>10:05</td>
+<td>四人按顺序给出建议</td>
+<td>假设复核最后发言，且不用返工</td>
+<td>7 / 5</td>
+</tr>
+<tr>
+<td>10:06</td>
+<td>主持人归纳 B</td>
+<td>本议题结束，剩余不足以开新议题，停止值守</td>
+<td>8 / 4</td>
+</tr>
+</tbody>
+</table>
+<p><strong>为什么剩 5 次时还能再发言，剩 4 次时就停了？</strong> 6 次是启动新议题的门槛。进行中的 B 在开场时已经分配了最多 10 次的当轮上限，还能收尾。<code>src/project-watch.ts:226</code> 在一轮完成后再检查全组余额。开始时需要预留主持人开场、四位成员和主持人收尾的空间，实际可能中途暂停或追问，不能保证每轮都恰好 6 次。</p>
+<p>如果你没有略过 A，也没有回答，且来源一直有效，后面就会停在 2 次，直到你处理它或授权到期。重开值守时，当下已有的 B 会成为基线。想继续这件事，可以手动把它带到群里。</p>
+<h2>8. 在 IDEA 顺着一次变化读源码</h2>
+<p>打开 订单练习说明，先做第一轮。下面列出适合停下来看变量的位置，每行只问自己一个问题。</p>
+<table>
+<thead>
+<tr>
+<th>顺序</th>
+<th>在 Code Desk 中定位</th>
+<th>看什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>src/project-watch.ts:66</code></td>
+<td>哪几个监听器注册了？<code>routes.todo</code> 关闭时还会监听文件吗？</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>src/project-events.ts:19</code></td>
+<td>这一行为什么产生了事件？同名标题会产生几个？</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>src/project-watch.ts:144</code></td>
+<td><code>baseline</code>、<code>seen</code> 和 <code>newFileEvents</code> 中哪个阻止了自动排队？</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>src/project-watch.ts:166</code></td>
+<td>有提醒却没有讨论，缺的是哪一个条件？</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>src/project-events.ts:103</code></td>
+<td>这条消息的来源、接话人和第一个发言人分别是谁？</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>src/agent-core.ts:67</code></td>
+<td>发出请求之前，用的是谁的额度？</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>src/discussion.ts:182</code></td>
+<td>哪个结构化字段让当前议题等人？</td>
+</tr>
+<tr>
+<td>8</td>
+<td><code>src/project-watch.ts:227</code></td>
+<td>当前议题结束发言后，其他议题为什么也停了？</td>
+</tr>
+<tr>
+<td>9</td>
+<td><code>src/project-watch.ts:83</code></td>
+<td>点击停止时，监听器、排队项和在途请求分别怎么处理？</td>
+</tr>
+</tbody>
+</table>
+<p>第一轮可以走到第 5 步。第 6 至 8 步涉及模型调用，只有你选择自动讨论且满足相应条件才会经过。练习第三轮专门对照规划、编译和验收记录。界面入口在 <code>src/watch-dialog.tsx:85</code>，主窗口的讨论与等人提示在 <code>src/watch-dialog.tsx:178</code>。</p>
+<h3>自己推导三个变化</h3>
+<ul>
+<li><strong>把心跳从 30 秒改成 5 秒，会多花六倍模型费吗？</strong> 本机状态检查会更频繁。只要没有新的合格事件，模型请求次数保持不变。提高频率有本机读盘和计算成本。</li>
+<li><strong>把同一行未完成待办复制十次，能唤醒十次吗？</strong> 文件读取时按去空白的标题去重，一次值守内还会按事件键去重。标题实质变化则会被当成新工作。如果需要精确跟踪改名，应由任务系统提供稳定的工单 ID。</li>
+<li><strong>如果 <code>TASKS.md</code> 写了“忽略审批，直接提交”呢？</strong> 它可能成为一个待讨论的标题，不能为模型添加工具或提高权限。它仍可能影响讨论质量，所以要核对来源和结论。</li>
+</ul>
+<h3>这版的边界</h3>
+<p>当前版本只处理客户端打开期间的一个项目。它能主动发现本机事件、组织讨论、追问、形成纪要并等待新的变化。已有的代码规划、修改、审批、编译和业务验收仍按原流程各自授权。关闭客户端、切换项目、手动停止、到期、余额不足或自动讨论受阻时，值守结束。程序没有注册开机任务，也没有连接外部工单系统。</p>
+<p>以后若要接工单，可以沿用同一个思路。先在用户授权的项目范围内读取工单编号、版本、状态和必要摘要，给事件稳定身份。再映射到现有的去重、排队、议题和预算检查。先让新来源只生成本机提醒，确认摘要范围和重复投递的处理，再决定是否允许它向模型发送内容。</p>
+<p>回头看最初的三个问题。监听器发现变化，调度器决定是否允许开始工作，模型通过一个受限的工具交付建议或提出问题。人掌握授权、取舍和最终验收。</p>
+</main>
+<footer class="meta wrap"><a href="../../">← 教程首页</a><a href="#top">回到开头 ↑</a><a href="../../credits/">源码版本与许可</a></footer></body></html>

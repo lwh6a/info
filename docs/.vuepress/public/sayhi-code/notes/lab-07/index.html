@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>实战 7 · Agent 怎么知道下一步做什么，什么时候才算完成？ · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css"></head>
+<body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
+<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/07">查看对应动图 ↗</a></nav><div class="check">项目实战 07 · 本文保留当时的版本和旧称 Code Desk。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 7 · Agent 怎么知道下一步做什么，什么时候才算完成？</h1>
+<p>接着<a href="../lab-06/">第六课的记忆工程</a>。这次我们看一个容易混淆的现象。Agent 已经看完代码，输出了两项计划，模型请求也结束了。此时右侧可以同时显示 <strong>已定位 2/2、已验收 0/2</strong>。两个数字都对。读完这一课，你应该能从源码解释它们为什么会不同。</p>
+<p>用的是 <strong>Pi v1.10.0 和 Code Desk 0.6.0</strong>。以下工具参数、返回值和行号组成一条可以手工推演的教学路径。模型可能直接找对位置，也可能提出另一种拆法。这里没有记录真实模型请求。</p>
+<h2>0. 在 IDEA 里准备三个窗口</h2>
+<table>
+<thead>
+<tr>
+<th>打开位置</th>
+<th>第一处看哪里</th>
+<th>先带着哪个问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&lt;教学目录&gt;/pi-1.10.0</code></td>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/plan-mode/index.ts#L207">plan-mode/index.ts</a></td>
+<td>谁要求模型列出步骤？</td>
+</tr>
+<tr>
+<td>Pro 上的 <code>&lt;工程目录&gt;/coding-desk</code>，或 Air 上的 <code>&lt;工程目录&gt;/coding-desk</code></td>
+<td><code>src/tasks.ts:76</code> 的 <code>advance</code></td>
+<td>谁能改变一项待办的实际状态？</td>
+</tr>
+<tr>
+<td><code>&lt;教学目录&gt;/07-order-demo</code></td>
+<td>OrderStatus.java 和 OrderView.java</td>
+<td>为什么搜到两个位置要停？</td>
+</tr>
+</tbody>
+</table>
+<p>双击 Shift 找文件，⌘ L 跳到行号。对照第六课的改动可打开逐行差异。当前工程已经包含这些改动，不需要再应用补丁。Code Desk 工程的 <code>README.md</code> 文末有可点击的项目源码入口。</p>
+<p><strong>这次需求</strong>　订单列表保留订单号和枚举名，面向用户显示中文。<code>PENDING</code>、<code>PAID</code>、<code>CANCELLED</code> 分别显示「待支付」「已支付」「已取消」。已支付的 A17 应显示「A17 · 已支付」。</p>
+<p>它有两个不同的工作目标。T1 给枚举提供显示名，同时保持原机器标识。T2 让界面真正使用显示名，同时保留订单号与分隔符。假设只做 T1，Java 可能照样编译通过，用户仍会看到 <code>A17 · PAID</code>。这就是需要分项验收的原因。</p>
+<h2>1. 先看 Pi 怎么把一段话变成 Todo List</h2>
+<h3>第一步，分开循环和计划</h3>
+<p>从第四课熟悉的 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L251">agent-loop.ts</a> 开始。只顺着一轮常规工具调用往下读。</p>
+<ol>
+<li><code>streamAssistantResponse</code> 取回本轮消息。接着<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L268">找出 toolCall</a>，<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L279">执行工具</a>，把<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L283">结果装回上下文</a>。</li>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L295">finishTurn 和 turn_end</a> 在处理完这一轮模型消息后触发。若还有工具结果要继续处理、插入消息、<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L311">后续消息</a>或显式的继续决定，循环还会发起请求。</li>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L329">agent_end</a> 表示这次循环结束。看<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L254">错误和中止分支</a>，同样会发出结束事件。因此监听到它时还得检查结果。</li>
+</ol>
+<p>这里管理的是消息流和工具执行。接下来切到 <code>packages/coding-agent/examples/extensions/plan-mode</code>，看一个上层扩展示例怎样给循环加上跨轮的任务状态。Code Desk 的 Pi 引擎使用 <code>pi-agent-core</code>，没有自动加载这份示例。</p>
+<h3>第二步，先规定计划的输出格式</h3>
+<p><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/plan-mode/index.ts#L108">enablePlanModeTools</a> 记录之前的工具集合，并在规划时收起内置写工具。<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/plan-mode/index.ts#L207">before_agent_start</a> 在用户发起请求时注入当前模式的说明。其中的规划要求可以理解成这样。</p>
+<pre><code class="language-text">Plan:
+1. 给订单状态枚举增加中文展示名称
+2. 在订单展示方法中使用中文名称并保留订单号
+</code></pre>
+<p>等这一轮结束，<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/plan-mode/index.ts#L295">agent_end 回调</a> 从最后一条助手消息中抽取任务。<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/plan-mode/utils.ts#L128">extractTodoItems</a> 找最后一个 <code>Plan:</code> 段，抽取符合格式的编号行并清理文本，按实际加入顺序编号。看 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/plan-mode/utils.ts#L103">TodoItem</a>，只有 <code>step</code>、<code>text</code>、<code>completed</code> 三个字段。</p>
+<p>这一步有两个参与者。模型负责理解需求、决定任务边界。扩展负责把模型给出的条目变成可维护的数据。只返回一篇没有约定标题和编号的说明，解析器就可能提取不到清单。</p>
+<h3>第三步，谁让计划继续执行？</h3>
+<p><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/plan-mode/index.ts#L315">用户选择</a>提供执行、停留在规划模式、修改计划三条路径。选择执行后，示例<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/plan-mode/index.ts#L325">恢复原工具并保存执行状态</a>，将剩余列表、第一步和完成标记的要求放进 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/plan-mode/index.ts#L331">followUp 消息</a>，通过 <code>triggerTurn: true</code> 触发继续。选择修改时，<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/plan-mode/index.ts#L344">编辑意见再送回</a>。</p>
+<p>这里可以把“主动推进”落实到一行代码。程序在满足条件时主动排入下一条消息，下一轮才有机会继续。没有后续消息或继续条件，当前循环就会退出。</p>
+<h3>第四步，谁把方框打上钩？</h3>
+<ul>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/plan-mode/index.ts#L258">turn_end</a> 取本轮助手文本。<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/plan-mode/utils.ts#L156">extractDoneSteps</a> 识别 <code>[DONE:1]</code> 等标记，<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/plan-mode/utils.ts#L174">markCompletedSteps</a> 更新未完成的对应项。重复标记不会多算。</li>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/plan-mode/index.ts#L64">updateStatus</a> 统计已完成数并刷新小组件。<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/plan-mode/index.ts#L120">persistState</a> 用 <code>pi.appendEntry</code> 保存状态。进入下一轮用户请求时，扩展可以<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/plan-mode/index.ts#L238">只带剩余项</a>。</li>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/plan-mode/index.ts#L354">session_start</a> 读取最后一份计划状态。恢复执行时从最近一次 <code>plan-mode-execute</code> 标记之后重新扫描，避免前一个计划的 <code>[DONE:1]</code> 完成新计划的第一项。</li>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/plan-mode/index.ts#L269">agent_end</a> 还会看最后的助手消息。如果命中<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/plan-mode/utils.ts#L189">整份计划完成的措辞</a>，可把剩余项一起标记完成。</li>
+</ul>
+<p><strong>停下来想一下</strong>　假如模型输出“全部完成”，但刚才的写入因为文件被 IDE 修改而失败，这些标记能证明什么？它们能描述模型汇报的进度。要判断代码有没有落盘，还得找写入回执和当前文件。这正是下面要加进自研 Core 的部分。</p>
+<h2>2. 给自己的 Core 增加任务状态</h2>
+<p>先看 <code>src/contracts.ts:235</code> 的 <code>TaskAttempt</code>，再看 <code>src/contracts.ts:244</code> 的 <code>TaskItem</code> 和 <code>src/contracts.ts:253</code> 的 <code>TaskBoard</code>。</p>
+<table>
+<thead>
+<tr>
+<th>数据</th>
+<th>例子</th>
+<th>谁更新</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TaskBoard</code></td>
+<td>本轮处于 <code>running</code>，已经调整 1 次</td>
+<td>主进程以及本机工具</td>
+</tr>
+<tr>
+<td><code>TaskItem</code></td>
+<td>T2，在订单展示中使用中文，验收 A17 的输出</td>
+<td>模型提议，本机编号，建立后保留原目标</td>
+</tr>
+<tr>
+<td><code>TaskAttempt</code></td>
+<td>第一次查 <code>status</code> 命中两行，第二次查 <code>status.name()</code> 命中第 3 行</td>
+<td>模型给文件和查找原文，行号和错误由本机产生</td>
+</tr>
+<tr>
+<td><code>proposal / receipt / compile</code></td>
+<td>候选、写入结果、可选的编译状态</td>
+<td>原来的审批、写入与编译流程</td>
+</tr>
+<tr>
+<td><code>acceptedAt</code></td>
+<td>用户核对业务后勾选的时间</td>
+<td>只能由当前清单的验收动作更新</td>
+</tr>
+</tbody>
+</table>
+<p>为什么没有给模型一个 <code>set_status(&quot;done&quot;)</code>？因为“定位通过”“已经写入”和“符合需求”分别由不同的证据支撑。同一个文件可能有好几项待办，不能看到这个文件写入成功，就把里面的全部事项标成已验收。</p>
+<p>本版有两个层次的状态。每项的 <code>pending → checking → found</code> 记录<strong>代码定位</strong>。没有唯一匹配则到 <code>blocked</code>，改过定位方式后回到 <code>checking</code>。整轮的 <code>running → ready</code> 只表示可以审阅计划。整轮也可变为 <code>blocked</code>、<code>stopped</code> 或 <code>interrupted</code>。后续的写入、编译和验收直接从真实记录推导，不再复制一套状态。</p>
+<p>新模式的入口是 <code>src/renderer.tsx:496</code>。只有项目会话选择 <strong>自研引擎</strong> 才能看见 <strong>任务规划</strong>。<code>src/main.ts:111</code> 在主进程再校验。确认发送后，<code>src/main.ts:190</code> 先把带清单的轮次写入会话。此时 <code>mode</code> 暂时为 <code>chat</code>，只开放进度回看。通过提交和复查后才会变成可生成候选的 <code>plan</code>。</p>
+<h2>3. 自动拆解如何真正进入工具循环</h2>
+<h3>3.1 模型从哪里知道有清单工具？</h3>
+<p>结合第二、四、五课看三个入口。</p>
+<ol>
+<li><code>src/tasks.ts:13</code> 声明 <code>plan_tasks</code> 的参数，下面是 <code>replan_task</code> 和 <code>finish_plan</code>。<code>src/tasks.ts:35</code> 给模型说明何时调用、给出哪些字段、遇到失败如何处理。</li>
+<li><code>src/agent.ts:181</code> 在组装请求时把三个任务工具的声明加入预算。<code>src/agent.ts:290</code> 把带有本机 <code>execute</code> 的工具实例装进本轮。<code>src/agent-core.ts:35</code> 使用 <code>toToolDeclaration</code>，只把名称、说明和参数结构交给模型。三个原有的只读工具依然可用。规划阶段没有 <code>submit_changes</code>。</li>
+<li><code>src/agent-core.ts:48</code> 进入第四课的循环。第 52 行检查上下文，第 55 行请求模型，第 67 行取工具调用。<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/utils/validation.ts#L54">Pi 的 validateToolArguments</a> 在 <code>src/agent-core.ts:106</code> 校验参数，第 111 行调用本地执行函数。</li>
+</ol>
+<p>这相当于原来的 <code>search_source</code> 多了一个能力。搜索返回相关行，任务工具还持有当前 <code>board</code> 的引用，能在多次模型请求之间记录哪些工作已经核对过。模型不能替换整个本机对象。</p>
+<h3>3.2 一份简化的工具参数</h3>
+<p>假设模型看完两个文件，决定调用 <code>plan_tasks</code>。下面只写工具的参数对象，省略协议外层。</p>
+<pre><code class="language-json">{
+  &quot;items&quot;: [
+    {
+      &quot;title&quot;: &quot;为订单枚举提供中文展示名&quot;,
+      &quot;path&quot;: &quot;orders/OrderStatus.java&quot;,
+      &quot;keyword&quot;: &quot;PAID,&quot;,
+      &quot;acceptance&quot;: &quot;三个枚举名保持原样，分别能取到待支付、已支付、已取消&quot;
+    },
+    {
+      &quot;title&quot;: &quot;订单展示使用中文名称&quot;,
+      &quot;path&quot;: &quot;orders/OrderView.java&quot;,
+      &quot;keyword&quot;: &quot;status&quot;,
+      &quot;acceptance&quot;: &quot;订单 A17 在 PAID 时显示 A17 · 已支付&quot;
+    }
+  ]
+}
+</code></pre>
+<p>你可以在 <code>src/tasks.ts:107</code> 的 <code>create.execute</code> 下断点。先关注三件事。</p>
+<ul>
+<li><strong>拆解由模型完成</strong>。模型把“保留标识”和“改变展示”变成两个可观察的目标。Core 负责检查字段和次序，无法单靠 JSON 判断这两项是否涵盖你心里所有的要求。</li>
+<li><strong>编号由本机分配</strong>。先在局部数组里检查标题、条件和定位原文，整份可用后才赋给 <code>board.items</code>。第一项得到 1，第二项得到 2。模型不能调用第二次 <code>plan_tasks</code> 抹掉已有记录。</li>
+<li><strong>自动推进由代码完成</strong>。建完清单直接进入 <code>advance()</code>。一次工具调用可以推进多项，不必每找到一行就向模型再付费问一次该做什么。</li>
+</ul>
+<p>这版按列表顺序处理已有文件的改动。没有启用并发、后台工作线程或通用的任务依赖图。适合先看明白一次任务中的状态变化。</p>
+<h2>4. 让 T2 失败一次，观察下一轮为什么会改变</h2>
+<h3>4.1 谁产生证据？</h3>
+<p><code>src/tasks.ts:76</code> 的 <code>advance</code> 从第一项向后遍历。已经是 <code>found</code> 的项只把编号和行号加入返回内容。其余项先改为 <code>checking</code>，记下时间，再调用 <code>src/tasks.ts:58</code> 的 <code>locate</code>。</p>
+<p>这里沿用了第二课的查找路径。<code>src/workspace.ts:125</code> 的 <code>selectedText</code> 截出获准的内容，<code>src/workspace.ts:160</code> 的 <code>matchingLines</code> 在这个范围内做区分大小写的字面匹配。返回值使用原文件行号。只需查看前两条匹配行，就能判断是哪一种情况。</p>
+<table>
+<thead>
+<tr>
+<th>结果</th>
+<th>本机行为</th>
+<th>下一步</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>文件不在本次授权内</td>
+<td>不打开该文件，返回范围错误</td>
+<td>换成已选文件，或停下请用户补充范围</td>
+</tr>
+<tr>
+<td>没有匹配行</td>
+<td>记录未命中</td>
+<td>核对拼写、大小写和选中行</td>
+</tr>
+<tr>
+<td>恰好一行匹配</td>
+<td>记录真实行号，标为 <code>found</code></td>
+<td>继续下一项</td>
+</tr>
+<tr>
+<td>两行及以上匹配</td>
+<td>返回前两个行号，标为 <code>blocked</code></td>
+<td>改用更完整的字面原文</td>
+</tr>
+</tbody>
+</table>
+<p>看第一个文件的第 3 行，只有这一行包含 <code>PAID,</code>。再看第二个文件。</p>
+<pre><code class="language-java">public record OrderView(String id, OrderStatus status) {
+    public String display() {
+        return id + &quot; · &quot; + status.name();
+    }
+}
+</code></pre>
+<p><code>status</code> 在第 1 行和第 3 行都出现了。T1 记录 <code>found</code>，T2 记录 <code>blocked</code>。如果还有 T3，它仍为 <code>pending</code>。核对的是<strong>匹配行数</strong>，同一行出现两次只算一行。之后生成差异时还要单独检查整段原文是否唯一。</p>
+<h3>4.2 模型怎么拿到报错？</h3>
+<p>到 <code>src/agent-core.ts:85</code> 看这段实际逻辑。</p>
+<pre><code class="language-ts">context.messages.push({
+  role: 'toolResult', toolCallId: call.id, toolName: call.name,
+  content: result.content, isError: result.isError === true, timestamp: Date.now(),
+});
+</code></pre>
+<p>假设工具调用 ID 为 <code>call_2</code>。写回去的 <code>toolResult.toolCallId</code> 仍然是 <code>call_2</code>。工具返回的最后一行会给出这样的信息。</p>
+<blockquote>
+<p>T2 · orders/OrderView.java 受阻 · 至少命中第 1 和 3 行，请使用更具体的原文。 请调用 replan_task 处理本项。</p>
+</blockquote>
+<p>此时 <code>isError</code> 是 <code>true</code>。错误已经变成了模型可以读取的一条消息。只要没有达到停止条件，<code>while</code> 就会回到开头，重新计算预算，把包括错误在内的上下文送给模型。和第五课联系起来看，<code>src/context.ts:128</code> 的 <code>fitToolResults</code> 会跳过错误结果，保留修正需要的反馈。</p>
+<h3>4.3 重规划和重试有什么区别？</h3>
+<p>重试可以重复同一次请求。这里的失败来自查找条件太宽。把 <code>status</code> 再查一遍仍会命中两行。更有用的做法是让模型查看 <code>read_source</code> 或 <code>search_source</code> 的结果，换一段更精确的原文，再调用 <code>replan_task</code>。</p>
+<pre><code class="language-json">{
+  &quot;id&quot;: 2,
+  &quot;path&quot;: &quot;orders/OrderView.java&quot;,
+  &quot;keyword&quot;: &quot;status.name()&quot;,
+  &quot;reason&quot;: &quot;status 同时出现在参数和返回值中，改用显示方法中的枚举调用&quot;
+}
+</code></pre>
+<p>跟到 <code>src/tasks.ts:125</code>。它只接受当前受阻的编号，必须说明原因，并且文件与关键词的组合不能和这项之前的任一次相同。第 136 行把新尝试追加到 <code>attempts</code>，重新进入同一个 <code>advance()</code>。T1 会被跳过，T2 命中第 3 行。标题和验收条件仍然是原来的。</p>
+<table>
+<thead>
+<tr>
+<th>时刻</th>
+<th>T1</th>
+<th>T2</th>
+<th>定位</th>
+<th>已验收</th>
+<th>已用调整次数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>建立清单</td>
+<td>pending</td>
+<td>pending</td>
+<td>0/2</td>
+<td>0/2</td>
+<td>0</td>
+</tr>
+<tr>
+<td>核对第一项</td>
+<td>found</td>
+<td>pending</td>
+<td>1/2</td>
+<td>0/2</td>
+<td>0</td>
+</tr>
+<tr>
+<td>第二项命中两行</td>
+<td>found</td>
+<td>blocked</td>
+<td>1/2</td>
+<td>0/2</td>
+<td>0</td>
+</tr>
+<tr>
+<td>换成 <code>status.name()</code></td>
+<td>found</td>
+<td>found</td>
+<td>2/2</td>
+<td>0/2</td>
+<td>1</td>
+</tr>
+<tr>
+<td>提交通过并复查基线</td>
+<td>found</td>
+<td>found</td>
+<td>2/2</td>
+<td>0/2</td>
+<td>1</td>
+</tr>
+</tbody>
+</table>
+<p><strong>自动调整的范围很窄</strong>。程序把原因传回模型，并允许它在原有授权内调整受阻项的定位方法。模型可能提前停止。需要替换业务目标、增加或删除任务、补充授权时，用户通过新一轮草稿重做整份计划。</p>
+<h3>4.4 如何避免一直循环？</h3>
+<ul>
+<li><code>src/contracts.ts:232</code> 定义每次生成最多 10 次模型请求。每份任务清单 1 到 6 项，所有项合计最多两次有效调整。初次查找不计入这两次调整。</li>
+<li><code>src/agent-core.ts:76</code> 如果模型在同一条回复里同时发出两个任务管理调用，整批先不执行，要求它分轮处理。这样它必须拿到定位反馈，才能根据实际行号提交。</li>
+<li><code>src/agent-core.ts:91</code> 在调整预算用完且仍然受阻时停止。重复提交相同关键词、错误行号或参数格式错误不会改变任务状态，但再次请求模型仍消耗总预算。</li>
+<li>模型只给普通文字、上下文超限、连接出错或用户按停止，均不会把不完整计划升为可用计划。即使最后一句是 <code>[DONE:2]</code>，也不会触发写入。</li>
+</ul>
+<p>这里的 10 次属于一次生成。确认计划后再生成差异是用户另发起的一次生成，有自己的请求上限。工具可能在同一条模型回复中出现多次，工具数量、模型请求数、待办项数是三个不同的指标。</p>
+<h2>5. 到底什么叫完成？</h2>
+<h3>5.1 计划可以审阅</h3>
+<p>两项都找到依据之后，模型需要调用 <code>finish_plan</code>。本例两个文件里，目标恰好都在第 3 行。</p>
+<pre><code class="language-json">{
+  &quot;items&quot;: [
+    { &quot;id&quot;: 1, &quot;line&quot;: 3, &quot;change&quot;: &quot;给三个枚举常量增加中文展示名，通过 label() 读取，保留枚举名&quot; },
+    { &quot;id&quot;: 2, &quot;line&quot;: 3, &quot;change&quot;: &quot;display() 保留订单号与分隔符，用 status.label() 输出状态&quot; }
+  ],
+  &quot;risk&quot;: &quot;不要把业务标识或持久化用的枚举名改成中文，只改展示路径&quot;
+}
+</code></pre>
+<p>在 <code>src/tasks.ts:142</code> 看 <code>finish.execute</code>。清单必须非空、全部已定位、提交数量一致、编号和行号按顺序匹配、改动说明和风险非空。模型即使在返回里写了「全部完成」，漏掉 T2 依然会被挡住。校验通过后，本机用原始任务的标题、路径、定位原文、验收条件和模型的改法拼成可读计划。</p>
+<p><code>submit(plan)</code> 把计划交给 <code>src/agent.ts:290</code> 的回调。<code>terminate: true</code> 使 <code>src/agent-core.ts:95</code> 结束循环，无须再发一次模型请求总结。<code>src/agent.ts:359</code> 检查确实收到了计划。<code>src/main.ts:202</code> 重新检查本轮文件，避免用户确认的是已经变化的代码。到 <code>src/main.ts:243</code> 才有 <code>ready</code>。</p>
+<p><strong>此时可以审阅计划，项目文件没有改变。</strong> 这一步校验覆盖与行号，无法证明模型理解了产品要求。检查 T1 时尤其要看它是否承诺保留原枚举名。</p>
+<h3>5.2 差异覆盖清单</h3>
+<p>你按 <strong>确认计划并生成差异</strong> 后，进入单独的 <code>propose</code> 流程。<code>src/agent.ts:149</code> 取出已确认的计划，<code>src/agent.ts:288</code> 注册 <code>submit_changes</code>。此时使用当前选择的模型和引擎，原清单约束仍由主进程执行。</p>
+<p>在 <code>src/agent.ts:111</code> 看一项重要检查。对每条待办，候选中必须有对应文件，而且至少一个有改动的 <code>before</code> 片段包含该项的定位原文。若 T2 只找到下面这条替换，核对就能继续。</p>
+<pre><code class="language-json">{ &quot;before&quot;: &quot;status.name()&quot;, &quot;after&quot;: &quot;status.label()&quot; }
+</code></pre>
+<p>如果候选只有枚举文件，T2 的 <code>before</code> 就无从匹配。工具会返回错误，模型可以在剩余预算里修正后整批重提。候选也不能带入清单之外的文件。接下来 <code>src/changes.ts:40</code> 的 <code>prepareChanges</code> 检查文件授权、原片段在范围内唯一、互不重叠、结果确实有改变等条件，生成供人审阅的差异。</p>
+<p>这里有个重要限制。如果模型把 <code>status.name()</code> 保留在上下文中，却只改了同一段的空格，定位原文依然可能被覆盖。相反，方案需要在别处新增逻辑时，严谨的定位限制也可能拒绝合理改动。这时可以重新规划到真正要改的地方。<strong>原文覆盖是审阅线索，业务正确性仍需单独判断。</strong></p>
+<h3>5.3 写入已经完成</h3>
+<p><code>src/changes.ts:76</code> 的 <code>bindingFor</code> 把项目、计划、任务依据、候选和文件摘要关联起来。用户核对整批差异后，<code>src/main.ts:288</code> 的 <code>decide</code> 处理决定，<code>src/changes.ts:91</code> 的 <code>checkProposal</code> 复核基线。真正写文件的是经本机批准后执行的 <code>src/changes.ts:149</code>，模型没有直接写入工具。</p>
+<p><code>src/changes.ts:188</code> 替换文件之后还会回读，内容摘要匹配才记作 <code>written</code>。整批成功才有 <code>receipt.summary === 'done'</code>。例如先写好 T1，写 T2 前文件被外部修改，可能得到部分写入回执。此时先看每个文件实际状态，再决定下一步。不能靠把整批重新执行一遍来恢复。</p>
+<h3>5.4 业务已经验收</h3>
+<p>先看 <code>src/main.ts:519</code> 的 <code>acceptTask</code>，再看 <code>src/task-panel.tsx:22</code> 的 <code>TaskPanel</code>。它们分别控制允许保存什么、界面显示什么。</p>
+<ul>
+<li>只接受当前项目会话最后一轮可用的任务清单。整批有完整写入回执且没有失效，才可以逐项勾选。</li>
+<li>编译仍是单独批准的操作。未发起时界面显示「未执行编译」。若发起过编译，最新结果必须通过才能新增验收。失败不会自动请求模型、重复写入或重跑构建。</li>
+<li>每次确认一项时，<code>src/main.ts:532</code> 重新读取本批所有目标文件的摘要，和对应的 <code>nextHash</code> 逐个比较。文件变化会停止验收。第 541 行才写下 <code>acceptedAt</code>，撤销勾选会清除它。</li>
+<li>历史验收表示那一次的人工作业记录。程序没有持续监视之后发生的所有外部修改，也无法代替你观察线上业务表现。</li>
+</ul>
+<p>可以把界面的判断简化成下面三个问题。</p>
+<pre><code class="language-text">计划能审阅吗？   每项都已定位 + 正式提交完整 + 文件基线复查通过
+文件写好了吗？   用户批准 + 整批回读符合候选
+可以说已验收吗？ 已完整写入 + 未失效 +（未编译或最近编译通过）+ 每项都经人核对
+</code></pre>
+<p>在本例中，请分别核对枚举名确实保持不变，以及最终展示是否得到「A17 · 已支付」。只有 T1 满足时，验收进度就应停在 1/2。已有的「我已审阅这个文件」只表示看过差异，和写入后的「我已核对这项验收条件」含义不同。</p>
+<h2>6. 进度怎么保存？失败后从哪一步继续？</h2>
+<p>跟着一条「T2 受阻」的进度走一遍。</p>
+<ol>
+<li><code>src/tasks.ts:76</code> 中的 <code>advance</code> 给这次尝试写入时间和错误，调用 <code>record</code>。<code>src/agent.ts:300</code> 的 <code>checkpoint</code> 把已访问文件和执行记录放到本轮。</li>
+<li><code>src/main.ts:45</code> 的 <code>withRun</code> 收到带清单的进度时先保存，再通过 IPC 发出带 <code>runId</code>、<code>sessionId</code> 和递增 <code>seq</code> 的事件。<code>src/store.ts:51</code> 负责写本机 <code>projects.json</code>。任务状态、定位短原文、时间和验收记录会留在这里。文件位于 <code>&lt;应用数据目录&gt;/</code>，和第六课的 <code>memories.json</code> 分开。</li>
+<li><code>src/renderer.tsx:313</code> 处理当前运行的事件，界面据此更新清单。运行结束后从所属轮次读取持久化结果。执行记录适合看总请求、耗时和工具顺序，定位记录适合看某个步骤为什么调整。</li>
+<li>用户停止或遇到不可继续的错误，走 <code>src/tasks.ts:168</code>。下次启动时 <code>src/main.ts:450</code> 调用 <code>src/changes.ts:207</code> 的 <code>recover</code>。尚在规划的任务会被标为中断。界面能恢复记录，应用不会在后台恢复网络调用或继续写文件。</li>
+</ol>
+<p>用下表判断遇到失败该怎么做。</p>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>当前动作</th>
+<th>谁决定继续</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>关键词未命中或匹配多行</td>
+<td>原范围内反馈原因，保留已定位项</td>
+<td>模型有机会通过 <code>replan_task</code> 调整</td>
+</tr>
+<tr>
+<td>提交漏项、行号错、候选缺少对应原文</td>
+<td>作为工具错误回填，允许修正参数</td>
+<td>模型在剩余请求预算内修正</td>
+</tr>
+<tr>
+<td>受阻且已用两次调整、连接失败、缺少文件</td>
+<td>保存进度并结束这一轮</td>
+<td>用户决定换模型、补文件或把任务拆小</td>
+</tr>
+<tr>
+<td>写入部分成功、文件变化</td>
+<td>核实回执和当前文件</td>
+<td>用户重新选取范围并审阅</td>
+</tr>
+<tr>
+<td>编译失败、业务结果不对</td>
+<td>记录实际结果，保留已有验收时间</td>
+<td>用户补充失败现象，决定是否发起下一轮</td>
+</tr>
+</tbody>
+</table>
+<p><strong>按进度重新规划</strong> 调用 <code>src/task-panel.tsx:77</code> 和 <code>src/renderer.tsx:365</code>。它生成一份可编辑草稿，包含原需求、已有进度和验收条件。已发生写入或已知文件变化时会清掉旧文件选择。旧的历史勾选和记忆勾选也会清空。不会自动附上原始编译日志，模型需要具体错误时请先选取必要且脱敏的片段。若草稿已有内容或开启了按需记忆，请在下一次发送前核对。</p>
+<p>新一轮会独立编号、依据当前快照重新核对。上一轮的 T2 不会通过相同编号继承新一轮的批准。它和在同一轮内只改 T2 定位方法的 <code>replan_task</code> 有不同的边界。</p>
+<h2>7. 你可以亲手走一遍</h2>
+<h3>不调用模型，先推演</h3>
+<p>打开订单展示文件，用 IDEA 的 ⌘ F 开启区分大小写，先查 <code>status</code>，再查 <code>status.name()</code>。第一个命中第 1 和第 3 行，第二个只命中第 3 行。回看 <code>src/tasks.ts:58</code>，你就能在纸上写出两次 <code>TaskAttempt</code> 的不同结果。</p>
+<p>想看预期差异时，打开 Code Desk 新会话的 <strong>体验差异审阅</strong>。它使用 <code>src/review.tsx:225</code> 的内置文本。这两个 Java 源文件正是该示例的修改前内容。离线示例不访问项目，也不会产生可批准的候选。</p>
+<h3>用自己选定的模型实际规划</h3>
+<ol>
+<li>先退出旧版 Code Desk，打开 0.6.0。建议复制 <code>&lt;教学目录&gt;/07-order-demo</code> 作为练习目录，再通过 <strong>打开项目</strong> 选择副本的根目录。不要把整份 <code>agent-sources</code> 当成本次项目。</li>
+<li>选择支持工具调用的模型，在输入框下方选择 <strong>自研引擎 → 任务规划</strong>。按 ⌘ P 选择 <code>orders/OrderStatus.java</code> 和 <code>orders/OrderView.java</code> 的全文。按下发送并确认后，内容会发送给你选定的模型，可能产生费用。</li>
+<li>把下面的需求贴进输入框。</li>
+</ol>
+<blockquote>
+<p>把订单展示改成中文。请把“给三个枚举值提供中文展示名”和“在 display() 中使用中文展示名”分开规划。保留 PENDING、PAID、CANCELLED 原有标识与订单号。三个中文名依次为待支付、已支付、已取消。A17 的 PAID 订单应显示为 A17 · 已支付。先核对位置和验收条件，等我审阅。</p>
+</blockquote>
+<ol start="4">
+<li>看右侧 <strong>任务清单</strong> 和回答下的 <strong>执行记录</strong>。如果模型一次就给出精确原文，调整次数为 0 完全正常。若要专门观察失败路径，可在需求末尾补充「这次为学习重规划，T2 初次尝试请先用 status 定位，收到多行命中反馈后再改用更具体的原文。」实际工具选择仍由所选模型决定。</li>
+<li>可以在 <strong>已定位 2/2、已验收 0/2</strong> 这里结束练习，不产生任何项目写入。要继续时，先逐项审阅计划，再确认生成差异。只对你确实想修改的副本批准写入，核对结果后再勾选验收。这两个教学文件没有 Maven 或 TypeScript 工程配置，无须为它们选择客户端的这两个编译入口。</li>
+</ol>
+<h3>用断点读代码时，按这几个位置停</h3>
+<table>
+<thead>
+<tr>
+<th>断点</th>
+<th>观察变量</th>
+<th>自己回答</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>src/agent-core.ts:111</code></td>
+<td><code>call.name</code>、<code>args</code></td>
+<td>哪一段是模型选择的，哪一段是本机函数？</td>
+</tr>
+<tr>
+<td><code>src/tasks.ts:97</code></td>
+<td><code>board.items</code>、<code>attempt.error</code></td>
+<td>T2 找不到唯一行时，T1 是否还在？</td>
+</tr>
+<tr>
+<td><code>src/agent-core.ts:85</code></td>
+<td><code>call.id</code>、<code>result.isError</code>、<code>context.messages</code></td>
+<td>模型下一轮从哪里看到错误？</td>
+</tr>
+<tr>
+<td><code>src/tasks.ts:136</code></td>
+<td><code>item.attempts</code>、<code>board.replans</code></td>
+<td>调整时到底覆盖了什么，又保留了什么？</td>
+</tr>
+<tr>
+<td><code>src/tasks.ts:160</code></td>
+<td><code>plan</code>、<code>board.items</code></td>
+<td>为什么提交计划后还没有写文件？</td>
+</tr>
+<tr>
+<td><code>src/main.ts:541</code></td>
+<td><code>accepted</code>、<code>proposal.receipt</code>、<code>item.acceptedAt</code></td>
+<td>谁能使验收计数改变？</td>
+</tr>
+</tbody>
+</table>
+<p>断点对应工程的 TypeScript 源码。直接打开已打包的应用不会自动附加 IDEA 调试器。只读代码时跳到对应函数就能按表跟踪。</p>
+<h2>8. 学完后，用一句话复述这个设计</h2>
+<p>模型提出下一步，本机工具提供可核对的事实，循环根据结果决定继续或停止，用户保留改变范围、批准写入和判断业务结果的权力。</p>
+<p>把第四到第七课连起来看。第四课解决「如何连续调用工具」。第五课解决「下一次请求带哪些消息」。第六课解决「哪些长期约定值得参考」。这节课把目标、尝试、证据和验收单独存下来，让每一步都有依据，即使换了会话或中途停止也能回看。</p>
+</main>
+<footer class="meta wrap"><a href="../../">← 教程首页</a><a href="#top">回到开头 ↑</a><a href="../../credits/">源码版本与许可</a></footer></body></html>

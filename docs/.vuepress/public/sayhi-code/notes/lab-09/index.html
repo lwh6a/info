@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>实战 9 · 主 Agent 如何带一个小组交付 · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css"></head>
+<body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
+<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/09">查看对应动图 ↗</a></nav><div class="check">项目实战 09 · 本文保留当时的版本和旧称 Code Desk。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 9 · 主 Agent 如何带一个小组交付</h1>
+<p>先看一个决定。做订单列表时，后端要新增 <code>OrderStatus.canCancel()</code>，前端要调用它。前端和后端明明修改两个文件，为什么还要排先后顺序？</p>
+<p><strong>文件边界决定能不能合并，接口依赖决定要不要先交接。</strong> 如果方法名、返回类型和含义都约定好了，两个人可以同时做。如果这些还得由后端决定，最好等它先给出接口说明。两条路最后都要一起验收。</p>
+<p>本课沿用<a href="../lab-07/">第七课的任务清单</a>和<a href="../lab-08/">第八课的独立复核</a>。第七课解决“做哪几件事”，第八课解决“依据够不够”，这一课把“谁来做、谁等谁、什么算交齐”接进自研循环。</p>
+<p><strong>阅读版本</strong>　Pi 1.10.0 与 Code Desk 0.8.0。工具参数、交接消息和角色结论由我按代码协议举例，未调用线上模型。文末四组 Java 编译结果来自本机离线构建。只读源码和参考差异不需要 API Key。</p>
+<h2>0. 在 IDEA 准备三个窗口</h2>
+<table>
+<thead>
+<tr>
+<th>打开目录</th>
+<th>先定位哪里</th>
+<th>要回答的问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&lt;教学目录&gt;/pi-1.10.0</code></td>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/index.ts#L617">subagent/index.ts 第 617 行</a></td>
+<td>主模型如何看到派单工具？</td>
+</tr>
+<tr>
+<td>Pro 的 <code>&lt;工程目录&gt;/coding-desk</code>，Air 的 <code>&lt;工程目录&gt;/coding-desk</code></td>
+<td><code>src/agent.ts:351</code></td>
+<td>我们何时启用小组模式？</td>
+</tr>
+<tr>
+<td><code>&lt;教学目录&gt;/09-order-team</code></td>
+<td>领域枚举 和 展示层</td>
+<td>怎样证明两边真的接上了？</td>
+</tr>
+</tbody>
+</table>
+<p>在 macOS 版 IDEA 里按两次 Shift 搜文件名，按 ⌘L 跳行，⌘B 进定义，⌘⌥← 回到调用处。想看我具体改了什么，打开 0.7.0 到 0.8.0 的逐行差异。0.8.0 已含全部改动，无需重复应用补丁。</p>
+<p>如果只读十分钟，先走一遍这条路径。</p>
+<pre><code class="language-text">主 Agent 的 runDeskCore
+  → executeTool(&quot;delegate_work&quot;)
+    → dispatch 核对分工，建立本批成员
+    → productWork     → 新 runDeskCore → submit_scenarios
+    → developmentWork → 新 runDeskCore → submit_work
+    → 合并内存中的候选，生成带 E 编号的差异
+  ← toolResult 交回主 Agent 的原消息数组
+  → executeTool(&quot;submit_team&quot;) 核对每个 T 编号
+  → evaluateCandidate → 新 runDeskCore → submit_review
+  → 退回重派，或结束生成，交给人审阅
+</code></pre>
+<p>关键问题是“哪一个循环在等待”。主循环执行到 <code>await tool.execute(...)</code> 就挂起了。等待期间，宿主程序能启动新的子循环。主模型下一次收到的是工具结果，子模型的整段对话留在子循环内部。</p>
+<h2>1. 先找 Pi 里的两层调度</h2>
+<h3>同一条模型回复里的工具</h3>
+<p>打开 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L518">agent-loop.ts 的 executeToolCalls</a>，看 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L529">第 529 行</a>。循环从一条 assistant 消息中找出所有工具调用。如果全局要求顺序执行，或其中有工具要求顺序执行，就走顺序分支。否则走并行分支。即使并行读了两个文件，也可能始终只有一份模型对话。</p>
+<h3>能够启动其他 Agent 的工具</h3>
+<p>继续看 Pi 仓库的 <code>packages/coding-agent/examples/extensions/subagent</code>。这是随源码提供的扩展示例，需要加载后才有它注册的工具。请按调用顺序读，文件里的函数定义顺序与此不同。</p>
+<table>
+<thead>
+<tr>
+<th>入口</th>
+<th>具体动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/index.ts#L617">registerTool</a> 和 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/index.ts#L641">模式检查</a></td>
+<td>对主模型暴露 <code>subagent</code>，一次选单人、并行、串行中的一种。</td>
+</tr>
+<tr>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/agents.ts#L11">AgentConfig</a>、<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/agents.ts#L62">读取 Markdown</a>、<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/agents.ts#L128">发现角色</a></td>
+<td>读名称、用途、工具、模型和正文提示。先看 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/agents/planner.md#L1">planner</a> 与 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/agents/worker.md#L1">worker</a>，再看 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/agents/scout.md#L1">scout</a> 和 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/agents/reviewer.md#L1">reviewer</a>。</td>
+</tr>
+<tr>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/index.ts#L362">runSingleAgent</a> → <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/index.ts#L389">构造参数</a> → <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/index.ts#L498">spawn</a></td>
+<td>为一个任务启动 Pi 子进程。参数包含 <code>--mode json -p --no-session</code>，并按配置带模型、工具和角色说明。</td>
+</tr>
+<tr>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/index.ts#L449">解析事件</a>、<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/index.ts#L488">取消</a>、<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/index.ts#L542">判断结束原因</a></td>
+<td>父进程收集输出和用量。取消时先请求终止，5 秒后仍未退出可强制终止。退出状态和模型停止原因都要检查。</td>
+</tr>
+<tr>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/index.ts#L713">串行交接</a> 与 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/index.ts#L742">失败停止</a></td>
+<td>把上一步最终输出代入下一步任务里的 <code>{previous}</code>。上一步失败就中止后续工作。</td>
+</tr>
+<tr>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/index.ts#L38">并行限制</a>、<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/index.ts#L262">并发调度</a>、<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/coding-agent/examples/extensions/subagent/index.ts#L814">汇合</a></td>
+<td>这个版本的示例一次最多接收 8 项，同时最多运行 4 项。按输入位置保存结果，随后整理每项的状态和输出。</td>
+</tr>
+</tbody>
+</table>
+<p>留意 Reviewer 的工具清单。Pi 示例里的 Reviewer 有 <code>bash</code>。仅写“你负责审查”并不会天然禁止修改。我们的 Reviewer 只注册一个提交报告的工具。</p>
+<h2>2. 在 Code Desk 创建角色，分清定义、实例和运行</h2>
+<p>我们把这三件事放在不同位置，方便你改其中一项。</p>
+<ol>
+<li><strong>定义角色</strong>。在 <code>src/contracts.ts:331</code> 读 <code>teamLimits</code> 和 <code>teamRoles</code>。每个角色能做什么，要继续看各自的 <code>systemPrompt</code> 和 <code>tools</code>。</li>
+<li><strong>创建一次小组</strong>。在 <code>src/main.ts:133</code> 检查自研引擎、任务清单、生成阶段和独立复核，再到 <code>src/team.ts:10</code> 看 <code>createTeam</code>。它给本次协作一个 UUID，检查角色模型是否属于同一连接。此时尚未向成员发请求。</li>
+<li><strong>实例化成员</strong>。在 <code>src/delegation.ts:154</code> 创建一批，<code>src/team.ts:23</code> 的 <code>queueMember</code> 加入产品、本次需要的开发和复核。成员编号如 <code>R1-backend</code>，只在本次小组内唯一。重派时会出现 <code>R2-backend</code>。</li>
+<li><strong>真正开始工作</strong>。<code>src/team.ts:41</code> 的 <code>runMember</code> 绑定成员模型、身份、停止信号和进度回调。具体工作函数随后调用 <code>runDeskCore</code>。到 <code>src/agent-core.ts:48</code>，你能看到每次都从新的 <code>messages</code> 开始。</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>角色</th>
+<th>直接收到的材料</th>
+<th>可调用工具</th>
+<th>程序接受的交付</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>主 Agent</td>
+<td>原需求、确认过的计划、授权文件和约束，随后有成员交付</td>
+<td>三个只读工具、<code>delegate_work</code>、<code>submit_team</code></td>
+<td>分工方案、逐项核对报告</td>
+</tr>
+<tr>
+<td>产品</td>
+<td>需求、主 Agent 的产品分工、各项验收条件与定位信息</td>
+<td><code>submit_scenarios</code></td>
+<td>每个 T 编号一条验收场景</td>
+</tr>
+<tr>
+<td>后端</td>
+<td>名下任务、负责的文件、共同参考文件、发给自己的消息及对应约束</td>
+<td>只读工具、<code>submit_work</code></td>
+<td>领域或服务层的精确替换与接口说明</td>
+</tr>
+<tr>
+<td>前端</td>
+<td>同样按自己负责的任务取资料，串行时能收到上游交接</td>
+<td>只读工具、<code>submit_work</code></td>
+<td>展示或交互层的精确替换与交接说明</td>
+</tr>
+<tr>
+<td>独立复核</td>
+<td>需求、验收项、约束、整批授权差异、参考节选和核对指令</td>
+<td><code>submit_review</code></td>
+<td>逐项证据、结论和反例</td>
+</tr>
+</tbody>
+</table>
+<p><strong>自己试着回答</strong>　若所有成员选同一个模型，究竟有几个 Agent？本例有一个主循环，加产品、后端、前端、复核四个独立执行上下文。重派会再建新成员。一个成员可以因查文件发多次请求，所以成员数、并发数和模型请求数是三个不同的数。独立上下文能减少相互暗示，同一个模型仍可能反复犯同一种错误。</p>
+<p>和 Pi 子进程相比，Code Desk 在同一个 Electron 主进程里调用现有 Core，复用已确认的连接、取消信号和统计。这里隔开的是消息数组与可调用工具，不具备操作系统级进程隔离。角色定义固定在代码中，本课的成员随批次结束，没有跨任务自主运行或独立长期记忆。</p>
+<h2>3. 让主 Agent 派单，用程序检查它有没有漏派</h2>
+<p>打开 OrderStatus.java 第 14 行。原来只有中文标签。再看 OrderView.java 第 7 行，展示层把订单号和标签拼起来。我们要求只有待支付订单出现“可取消”。</p>
+<p>在第七课的 <code>finish_plan</code> 中，程序原本已经核对了任务、路径和定位行号。现在 <code>src/tasks.ts:161</code> 还把每项确认的改法存为 <code>plannedChange</code>，便于单独交给对应开发。假设本轮计划如下。</p>
+<table>
+<thead>
+<tr>
+<th>编号</th>
+<th>文件和定位原文</th>
+<th>原始验收条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>T1</td>
+<td><code>OrderStatus.java:14</code> 的 <code>public String label() {</code></td>
+<td>新增实例方法 <code>public boolean canCancel()</code>，只有 <code>PENDING</code> 返回真，保留原标签。</td>
+</tr>
+<tr>
+<td>T2</td>
+<td><code>OrderView.java:7</code> 的 <code>return id + &quot; · &quot; + status.label();</code></td>
+<td>调用领域方法，保留原订单号和标签。仅可取消时追加「 · 可取消」。</td>
+</tr>
+</tbody>
+</table>
+<p>在 <code>src/agent.ts:294</code>，只有单人模式注册 <code>submit_changes</code>。在 <code>src/agent.ts:351</code>，小组模式给主 Agent 注册 <code>delegate_work</code> 和 <code>submit_team</code>。主模型可以决定分给谁、先做哪件事。它不能自己编一份代码替代成员交付。</p>
+<p>看 <code>src/delegation.ts:15</code> 的声明和 <code>src/delegation.ts:31</code> 的系统说明。下面是主模型可能给 <code>delegate_work</code> 的参数，数字 1 对应 T1。</p>
+<pre><code class="language-json">{
+  &quot;productBrief&quot;: &quot;覆盖待支付、已支付和已取消，使用不同订单号。&quot;,
+  &quot;mode&quot;: &quot;chain&quot;,
+  &quot;jobs&quot;: [
+    {
+      &quot;role&quot;: &quot;backend&quot;,
+      &quot;taskIds&quot;: [1],
+      &quot;brief&quot;: &quot;在 OrderStatus 定义可取消条件，交接实例方法签名和返回含义。&quot;
+    },
+    {
+      &quot;role&quot;: &quot;frontend&quot;,
+      &quot;taskIds&quot;: [2],
+      &quot;brief&quot;: &quot;根据上游方法给展示文案追加提示，不重复判断枚举。&quot;
+    }
+  ]
+}
+</code></pre>
+<p>看两个检查点。</p>
+<ul>
+<li><code>src/agent-core.ts:123</code> 根据名字在本轮工具表找实现，调用 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/utils/validation.ts#L54">Pi 的参数校验</a> 检查参数类型和范围，再运行本地 <code>execute</code>。主 Agent 每条回复只能调用一个工具，以便先拿到交付再汇总。</li>
+<li><code>src/delegation.ts:48</code> 的 <code>checkAssignments</code> 负责业务检查。<code>assigned</code> 记录领过的编号，<code>roles</code> 记录已经派过的开发，<code>owners</code> 记录路径归属。重复的 T1、漏掉的 T2、一个文件交给两个人，都会在启动产品和开发前被退回。</li>
+</ul>
+<p>为什么还需要第二层？模型给前后端都填 <code>[1]</code> 时，两个数组都符合类型声明。只有程序拿本轮清单对照，才知道 T1 重复且 T2 无人负责。</p>
+<h2>4. 看一条消息如何从产品送到开发</h2>
+<p>先读 <code>src/delegation.ts:79</code>。产品的 <code>runDeskCore</code> 只有一个工具，要求一次提交全体场景。比如 <code>submit_scenarios</code> 返回的参数可以是下面这样。</p>
+<pre><code class="language-json">{
+  &quot;items&quot;: [
+    {&quot;id&quot;: 1, &quot;example&quot;: &quot;PENDING 允许取消，PAID 和 CANCELLED 都不允许。&quot;},
+    {&quot;id&quot;: 2, &quot;example&quot;: &quot;A17 待支付显示 A17 · 待支付 · 可取消。B08 已支付仍显示 B08 · 已支付。&quot;}
+  ]
+}
+</code></pre>
+<p>接着在三个位置看同一条 T2 消息。</p>
+<ol>
+<li><strong>写进本批</strong>。<code>src/delegation.ts:164</code> 按任务编号筛选场景。<code>src/team.ts:33</code> 的 <code>postMessage</code> 保存发件人、收件人、正文和时间，并检查空内容与疑似凭据。</li>
+<li><strong>取出收件箱</strong>。<code>src/delegation.ts:171</code> 只取 <code>message.to === member.role</code> 的消息。前端收到主 Agent 给它的分工、T2 场景，以及串行模式下后端的接口说明。</li>
+<li><strong>放进模型输入</strong>。<code>src/delegation.ts:125</code> 把确认的改法、验收条件、定位依据、收件箱、文件节选和适用约束序列化。<code>src/delegation.ts:132</code> 才开始前端自己的循环。</li>
+</ol>
+<pre><code class="language-ts">const inbox = round.messages.filter(message =&gt; message.to === member.role)
+  .map(message =&gt; teamRoles[message.from] + ' · ' + message.text);
+const work = await developmentWork(input, member, scope, inbox);
+</code></pre>
+<p>注意 <code>postMessage</code> 在这里是本机函数。只写入数组并不会唤醒模型。是调度器在启动接收方时把指定消息送进它的上下文。已经运行的并行成员不会实时看到对方后续发来的消息。</p>
+<p>还能在 <code>src/delegation.ts:170</code> 看见 <code>scope</code> 的来源。开发只拿自己负责的目标文件和本轮共同参考文件。首段最多 1,400 个字符，详细读取经过 <code>src/agent.ts:52</code> 的 <code>list_scope</code>、<code>read_source</code>、<code>search_source</code>。工具直接使用筛过的文件列表。其他成员仍然能在分工与交接正文里转述信息，所以不要把它当作不同公司之间的数据隔离。</p>
+<h2>5. 让成员交付代码，再决定谁需要等待</h2>
+<p>后端在 <code>src/delegation.ts:114</code> 拿到 <code>submit_work</code>。它要交两种东西。<code>files</code> 给程序产生候选，<code>handoff</code> 给人或下游了解接口。下面是与参考补丁对应的两份示意参数。</p>
+<p><strong>后端交付 T1</strong></p>
+<pre><code class="language-json">{
+  &quot;handoff&quot;: &quot;OrderStatus 提供 public boolean canCancel()，无参实例方法。仅 PENDING 为 true。&quot;,
+  &quot;files&quot;: [{
+    &quot;path&quot;: &quot;src/main/java/orders/domain/OrderStatus.java&quot;,
+    &quot;edits&quot;: [{
+      &quot;before&quot;: &quot;    public String label() {\n        return label;\n    }&quot;,
+      &quot;after&quot;: &quot;    public String label() {\n        return label;\n    }\n\n    public boolean canCancel() {\n        return this == PENDING;\n    }&quot;
+    }]
+  }]
+}
+</code></pre>
+<p><strong>前端交付 T2</strong>　本例用 Java 展示层模拟前端消费接口，便于你只用 Maven 就能看出依赖。</p>
+<pre><code class="language-json">{
+  &quot;handoff&quot;: &quot;display() 使用 status.canCancel()，保留原订单号、分隔符和中文标签。&quot;,
+  &quot;files&quot;: [{
+    &quot;path&quot;: &quot;src/main/java/orders/ui/OrderView.java&quot;,
+    &quot;edits&quot;: [{
+      &quot;before&quot;: &quot;return id + \&quot; · \&quot; + status.label();&quot;,
+      &quot;after&quot;: &quot;return id + \&quot; · \&quot; + status.label() + (status.canCancel() ? \&quot; · 可取消\&quot; : \&quot;\&quot;);&quot;
+    }]
+  }]
+}
+</code></pre>
+<p><code>src/changes.ts:46</code> 的 <code>prepareChanges</code> 核对分配范围、任务覆盖、路径唯一性和授权原文。<code>src/changes.ts:18</code> 只在选定范围查找唯一的 <code>before</code>，拒绝重叠编辑。后端不能顺便改前端，前端也不能改共同参考文件。检查通过后得到的是内存里的 <code>Change[]</code>，磁盘仍保留原文件。</p>
+<h3>路径 A · 接口有依赖时顺序交接</h3>
+<p>在 <code>src/delegation.ts:180</code>，<code>for</code> 循环里逐个 <code>await develop(member)</code>。数组里后端排第一，于是后端先工作。<code>src/delegation.ts:185</code> 转发 <code>work.handoff</code> 给下一位，之后才构造前端收件箱。前端收到的是接口说明，后端候选没有提前写进工作区。上游漏报或写错接口，仍要靠整批复核与编译发现。</p>
+<h3>路径 B · 工作互不依赖时并行</h3>
+<p>在 <code>src/delegation.ts:189</code>，<code>Promise.allSettled(developers.map(develop))</code> 同时启动已经选出的开发，至多两人。例如 T1 将已取消的中文标签改为“已关闭”，T2 在订单号前统一加上 #。两位开发都能按现有 <code>label()</code> 契约完成工作。两人也仍然要等产品先发出验收场景。</p>
+<p>这里用 <code>allSettled</code> 有两个理由。先等所有在途任务结束，以免旧成员还在发进度时新批次已经开始。再按原分工顺序处理结果，让证据编号不受网络先后影响。只要一人失败，当前批次的局部成功就不形成可批准的候选。</p>
+<p><strong>一个并发细节</strong>　前端可能后发先回。若收到结果后才去取全局最后一条请求，就会把用量记错。<code>src/agent-core.ts:61</code> 在请求前先取本次记录，<code>src/agent.ts:315</code> 绑定成员身份，<code>src/agent.ts:334</code> 待返回后把用量填回同一个对象。</p>
+<h2>6. 把两份交付变成一份可核对的候选</h2>
+<p>这里最容易掉进的陷阱是让主 Agent 重新写一遍前后端的代码。它可能在总结时丢掉关键的一行。我们让程序保存原样候选，只向主 Agent 索要针对这批内容的判断。</p>
+<p><strong>第一步，汇合。</strong> <code>src/delegation.ts:196</code> 根据每位开发交出的真实改动生成材料。<code>src/evaluation.ts:42</code> 仅在用户选择的范围内重算差异，对每个实际增删行编号。<code>src/delegation.ts:209</code> 的 <code>batch</code> 留在本地闭包里。模型收到场景、交接说明和差异，主循环在 <code>src/agent-core.ts:108</code> 用原始 <code>toolCallId</code> 填回工具结果。</p>
+<p>按本课参考补丁、后端在前、前端在后的顺序，忽略未变上下文后会看到下面这些行。空白新增行也占一个编号。</p>
+<pre><code class="language-diff">E1 +
+E2 +    public boolean canCancel() {
+E3 +        return this == PENDING;
+E4 +    }
+E5 -        return id + &quot; · &quot; + status.label();
+E6 +        return id + &quot; · &quot; + status.label() + (status.canCancel() ? &quot; · 可取消&quot; : &quot;&quot;);
+</code></pre>
+<p><strong>第二步，主 Agent 核对。</strong> 下面是 <code>submit_team</code> 的示意参数。T1 是需求编号，E3 是这次候选中的改动行编号。<code>ref</code> 用数字，每次改动都要重新看编号。</p>
+<pre><code class="language-json">{
+  &quot;findings&quot;: [
+    {
+      &quot;id&quot;: 1, &quot;ref&quot;: 3, &quot;status&quot;: &quot;supported&quot;,
+      &quot;quote&quot;: &quot;return this == PENDING;&quot;,
+      &quot;reason&quot;: &quot;实例必须等于 PENDING 才返回真。&quot;,
+      &quot;counterexample&quot;: &quot;若只排除 PAID，CANCELLED 就会被误判为可取消。当前等值判断排除了它。&quot;
+    },
+    {
+      &quot;id&quot;: 2, &quot;ref&quot;: 6, &quot;status&quot;: &quot;supported&quot;,
+      &quot;quote&quot;: &quot;status.canCancel()&quot;,
+      &quot;reason&quot;: &quot;保留 id 和中文标签，使用领域方法决定后缀。&quot;,
+      &quot;counterexample&quot;: &quot;B08 已支付若出现可取消就违反需求。此时条件为假，后缀为空串。&quot;
+    }
+  ]
+}
+</code></pre>
+<p>在 <code>src/delegation.ts:237</code>，主 Agent 的汇总工具只接受 <code>findings</code>。<code>src/evaluation.ts:190</code> 依据本机记录检查任务是否齐全、E 编号是否存在、文件是否匹配、引文是否来自该行、理由和反例是否非空。假如把 T2 的 <code>ref</code> 改成 3，即使这行真实存在，也会因归属文件不同被拒绝。程序能核实引用，逻辑推断仍可能出错。</p>
+<p><strong>第三步，独立复核。</strong> <code>src/agent-core.ts:102</code> 在提交工具要求结束时调用 <code>reviewCandidate</code>。打开 <code>src/evaluation.ts:151</code>，主 Agent 已核对的结果作为第一份报告。程序再为 Reviewer 调用 <code>inspect('peer', ...)</code>，创建只带 <code>submit_review</code> 的新循环。Reviewer 能看到原始目标和合并差异，收不到主审结论、开发交接、产品推断和上一轮讨论。右栏能看到复核摘要，完整证据保存在评估记录。</p>
+<p><strong>第四步，处理分歧。</strong> <code>src/contracts.ts:298</code> 定义阻断条件，<code>src/evaluation.ts:172</code> 决定能否退回。假如后端写成 <code>return this != PAID;</code>，前端照常使用这个方法，两边都可能编译成功。只要独立复核举出已取消订单这一反例并给出 <code>defect</code>，主 Agent 的支持票就不能使候选通过。</p>
+<table>
+<thead>
+<tr>
+<th>观察到的结果</th>
+<th>程序下一步</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>主 Agent 给出的引文无效</td>
+<td><code>submit_team</code> 不接收，工具错误回到主循环，保留原批等待重新引用。</td>
+</tr>
+<tr>
+<td>独立报告不全、复核请求失败或重派后候选完全相同</td>
+<td>标为受阻，不能批准，不靠再投一次票通过。</td>
+</tr>
+<tr>
+<td>完整报告存在明确缺陷，或不满足本机原文约束</td>
+<td>有剩余批次和请求预算就把具体问题交还主 Agent，用原始文件重新分派整批。否则保留问题并阻止写入。</td>
+</tr>
+<tr>
+<td>报告中只有 <code>uncertain</code> 和 <code>supported</code>，没有其他阻断</td>
+<td>证据不足会在批准前提示，由人补查。</td>
+</tr>
+<tr>
+<td>两份报告均有支持证据、成员都交付、候选版本一致</td>
+<td>小组状态变成“已汇总”。此时尚未写入、编译或通过业务验收。</td>
+</tr>
+</tbody>
+</table>
+<p>退回时 <code>src/agent-core.ts:105</code> 把问题转成原工具的失败结果。于是主循环能看到“怎么错了”，再次调用 <code>delegate_work</code>。最多两批，成员失败和评审退回共用这两次机会。</p>
+<h2>7. 管理一个会失败、能停止的小组</h2>
+<p>先在 <code>src/contracts.ts:335</code> 区分成员状态和团队状态，再读 <code>src/team.ts:75</code> 的收尾。</p>
+<pre><code class="language-text">成员    queued → running → delivered / failed / stopped
+        queued → skipped                 前置工作失败
+        queued 或 running → interrupted   上次应用退出，重启后恢复记录
+
+小组    running → ready / blocked / stopped / interrupted
+候选    仍需独立审批，写入后另有回执、编译和逐项验收
+</code></pre>
+<ul>
+<li><strong>限定开销</strong>。本次差异生成全组共享 20 次模型请求，含主 Agent、产品、开发、复核和重派。每批最多两位开发，每位至多请求 3 次。产品与 Reviewer 各需一次完整结构化提交。前一阶段任务规划另有 10 次上限。20 次是调用次数上限，无法保证固定的费用。不同模型、输入长度和输出量都影响成本。</li>
+<li><strong>预算示例</strong>。主 Agent 先查一次、再分工一次，产品一次，前后端各读取一次再交付一次，主 Agent 汇总一次，独立复核一次，共 9 次请求。并行能缩短等待时间，不能减少这 9 次调用。</li>
+<li><strong>避免丢失证据</strong>。<code>src/context.ts:128</code> 可摘录过长的普通工具结果，但保留 <code>delegate_work</code> 的整批证据。仍超出输入预算就停止，避免模型看着被截断的引文做评审。</li>
+<li><strong>停止</strong>。<code>src/renderer.tsx:453</code> 发出取消。<code>src/main.ts:488</code> 通过运行编号定位 <code>AbortController</code>。<code>src/team.ts:41</code> 让所有成员共享信号，循环在请求和工具前后检查它。<code>src/agent.ts:328</code> 把信号和超时交给 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/api/openai-completions.ts#L292">Pi 的通信层</a>。停止不能撤销服务端已收到的请求。</li>
+<li><strong>记录与恢复</strong>。<code>src/main.ts:48</code> 的 <code>withRun</code> 保存协作进度并推送到右栏，<code>src/team-panel.tsx:11</code> 显示每一批的成员、时间、请求数、交接与问题。<code>src/changes.ts:228</code> 在重启时把未结束的小组改为“已中断”。保留的是已保存的记录，未完成的模型请求不会自动重发。</li>
+<li><strong>版本绑定</strong>。<code>src/main.ts:234</code> 检查最后一批的交付与评估是否对应。<code>src/main.ts:341</code> 在批准时再核对 <code>teamId</code>、状态和候选摘要。<code>src/changes.ts:100</code> 把该次协作绑定进审批材料。选定文件在生成或审批期间发生变化，需要重新核对。</li>
+</ul>
+<p>这些状态可在会话右侧查看。项目数据中的分工、交接消息与候选代码保存在本机 <code>projects.json</code>，没有额外内容加密。模型的隐含推理不属于协作记录。当前版本可以看交接、停止、重新规划，不支持在运行中插话或私聊某个成员。</p>
+<h2>8. 打开客户端，自己当一次组长</h2>
+<p>首次跟读可以只在 IDEA 中看源文件和补丁。要实际观察模型协作，请使用开启工具调用的连接，确认所选材料可发送给该服务。这里只对你确认的项目副本操作。</p>
+<ol>
+<li>打开 Code Desk 0.8.0，选择 09-order-team 的工作副本作为项目，勾选 <code>OrderStatus.java</code> 与 <code>OrderView.java</code> 两个完整文件。用 <strong>自研引擎 → 任务规划</strong>，输入下面的需求。</li>
+<li>先看 T1、T2 的目标、定位行、改法与验收条件。在任务清单右侧勾选 <strong>小组协作生成差异</strong>，在 <strong>成员模型 · 当前连接</strong> 给产品、前端、后端选择模型，另选 <strong>复核模型</strong>。独立连接可以用同连接中的不同模型，Kun 只允许当前获授权模型。普通问答、普通制定计划和 Pi 引擎不显示这个任务清单入口。</li>
+<li>可选 <strong>本机验收约束</strong>。领域文件要求 <code>return this == PENDING;</code>，展示文件要求 <code>status.canCancel()</code>，禁止 <code>OrderStatus.PENDING</code>。这些是区分大小写的原文检查，可能匹配到注释，也可能拒绝等价写法。用来练习前先看清它们的局限。</li>
+<li>点 <strong>确认计划并生成差异</strong>。核对弹窗列出的连接、角色、范围与调用上限。在右侧 <strong>小组协作</strong> 展开成员与 <strong>分工与消息</strong>。能看到每一批实际采用的调度方式，<code>chain</code> 或 <code>parallel</code> 由主模型按任务选择，提示中写的期望不是强制开关。</li>
+<li>对照 <strong>结果评估</strong> 里的主审和复核，打开差异，逐个核对并勾选 <strong>我已审阅这个文件</strong>。如果只想上课，停在这一步就好。要写入时再点 <strong>确认整批写入范围</strong>，检查系统确认框中的路径。写入有可能只完成部分文件，要核对回执。</li>
+<li>若你批准写入且信任项目构建，可以另外批准 Maven 编译。<code>src/compile.ts:35</code> 中的命令是 <code>mvn -DskipTests test-compile</code>。出现编译错误就按第八课的 <strong>根据编译失败修正</strong> 选择诊断。确认实际业务行为后，逐项勾选 <strong>我已核对这项验收条件</strong>，入口在 <code>src/task-panel.tsx:65</code>，主进程在 <code>src/main.ts:582</code> 核实版本再记录。</li>
+</ol>
+<p><strong>可直接粘贴的练习需求</strong></p>
+<blockquote>
+<p>订单展示要标出可取消的订单。请保留现有订单号、中文状态、分隔符和枚举名。按两个任务规划。T1 由后端在 OrderStatus 的 label() 方法后增加 public boolean canCancel()，只有 PENDING 返回 true。T2 由前端调整 Java 展示层 OrderView.display()，调用 status.canCancel() 决定是否追加「 · 可取消」，不得在展示层重复判断枚举。已支付和已取消的展示保持原样。生成差异时请用 chain，先由后端交接接口，再由前端消费。不要新增文件。</p>
+</blockquote>
+<p><strong>你要核实的业务预期</strong>　<code>A17 · 待支付 · 可取消</code>、<code>B08 · 已支付</code>、<code>C12 · 已取消</code>。这是验收标准，未执行运行时验证。</p>
+<h2>9. 为什么合并后还要编译</h2>
+<p>我在四个独立目录里用同一份原始工程和参考改动做了离线编译，保留教学目录的原始内容。用的是 JDK 21、Maven 3.9.9，项目按 Java 17 编译。命令 <code>mvn -o -B -DskipTests test-compile</code> 只执行到编译阶段，未新增或执行测试。</p>
+<table>
+<thead>
+<tr>
+<th>目录内容</th>
+<th>实际编译结果</th>
+<th>能得出什么结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>原始版本</td>
+<td>成功</td>
+<td>原项目能编译，还没有新功能。</td>
+</tr>
+<tr>
+<td>只合入后端 T1</td>
+<td>成功</td>
+<td>新方法能编译。前端未使用，用户仍看不到提示。</td>
+</tr>
+<tr>
+<td>只合入前端 T2</td>
+<td>失败</td>
+<td><code>OrderView.java:[7,53]</code> 找不到 <code>canCancel()</code>。展示层依赖未交付的接口。</td>
+</tr>
+<tr>
+<td>合入 T1 和 T2</td>
+<td>成功</td>
+<td>两份改动在这个项目里能编在一起。</td>
+</tr>
+</tbody>
+</table>
+<p>我还用 <code>javap -c</code> 查看合并后的编译产物。<code>OrderView.display()</code> 里有调用 <code>OrderStatus.canCancel:()Z</code> 的指令，领域方法中读取了 <code>PENDING</code>。它说明展示类确实调用了领域方法。仅凭这些静态证据仍不能保证所有输入的实际输出都正确。</p>
+<p>可以把上表的结果倒过来用在自己的项目里。缺了 T2 时，编译器看不出来，任务覆盖能发现。两份代码都在但方法名拼错，代码看起来可能很像，编译器能查出来。两份代码都能编译但把已取消也算进来，就要靠原始条件、反例和最终业务验收。</p>
+<h2>10. 最后沿断点再走一次</h2>
+<table>
+<thead>
+<tr>
+<th>在 IDEA 定位</th>
+<th>观察的值</th>
+<th>这一步回答什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>src/agent.ts:353</code></td>
+<td><code>tools</code>、<code>run.plannedItems</code></td>
+<td>主 Agent 有哪些工具，清单从哪里来？</td>
+</tr>
+<tr>
+<td><code>src/delegation.ts:148</code></td>
+<td><code>params.jobs</code> 与 <code>owners</code></td>
+<td>文件归谁，是否存在双重分配？</td>
+</tr>
+<tr>
+<td><code>src/team.ts:49</code></td>
+<td><code>member.id</code>、<code>member.model</code></td>
+<td>身份何时与一次请求绑定？</td>
+</tr>
+<tr>
+<td><code>src/agent-core.ts:48</code></td>
+<td><code>systemPrompt</code>、<code>tools</code>、<code>prompt</code></td>
+<td>同一段循环为何能变成几个不同角色？</td>
+</tr>
+<tr>
+<td><code>src/delegation.ts:173</code></td>
+<td><code>scope</code>、<code>inbox</code></td>
+<td>前端是否拿到了后端交接，工具能读哪些文件？</td>
+</tr>
+<tr>
+<td><code>src/delegation.ts:196</code></td>
+<td><code>changes</code></td>
+<td>所有成员交付是否齐全？</td>
+</tr>
+<tr>
+<td><code>src/delegation.ts:241</code></td>
+<td><code>batch.evidence</code>、<code>findings</code></td>
+<td>主模型的引文对应哪一行？</td>
+</tr>
+<tr>
+<td><code>src/evaluation.ts:157</code></td>
+<td><code>round.self</code>、<code>assignment</code>，再进 <code>inspect</code> 看 <code>prompt</code></td>
+<td>复核模型能不能看见主审意见？</td>
+</tr>
+<tr>
+<td><code>src/main.ts:341</code></td>
+<td><code>proposal.teamId</code>、小组状态和候选摘要</td>
+<td>现在批准的还是同一批吗？</td>
+</tr>
+</tbody>
+</table>
+<p>最后尝试一个口头推演。假设并行开发时，后端成功而前端失败。后端结果能直接批准吗？不能。<code>allSettled</code> 先等两位都结束，失败批次会记下原因，排队中的复核会被跳过。若还剩分派机会和预算，主 Agent 能根据失败结果重新派整批。旧版文件不会混进新候选。</p>
+<p><strong>这一课的设计原则</strong>　让模型处理需要判断的部分，例如分工、接口约定和寻找反例。让程序处理能精确核对的部分，例如文件归属、授权原文、任务覆盖、请求上限、版本匹配。让人决定需求是否正确、是否授权外发和写入、业务是否验收。</p>
+</main>
+<footer class="meta wrap"><a href="../../">← 教程首页</a><a href="#top">回到开头 ↑</a><a href="../../credits/">源码版本与许可</a></footer></body></html>

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f7f8f3">
+  <meta name="description" content="跟着一次 search_source 调用学习 Agent Loop。查看 SayHi Code 动态架构图、Pi 源码、24 课地图、配置步骤、研发记录和 SayHi AI 工单摘要。">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>SayHi Code · 研发 Agent 实战指南</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="guide.css">
+  <script defer src="catalog.js"></script>
+  <script defer src="handbook.js"></script>
+  <script defer src="tickets.js"></script>
+  <script defer src="guide.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">跳到正文</a>
+<header class="top">
+  <div class="wrap bar">
+    <a href="#home" class="logo"><img src="mark.svg" width="34" height="34" alt="">SayHi Code</a>
+    <nav id="tabs" aria-label="项目导航">
+      <a href="#home">项目总览</a><a href="#courses">课程地图</a><a href="#setup">配置流程</a><a href="#tickets">研发工单</a><a href="#sayhi-ai">SayHi AI</a>
+    </nav>
+    <button id="find" type="button" aria-label="搜索教程和工单" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>搜索 <kbd>⌘ K</kbd>
+    </button>
+  </div>
+</header>
+<main class="wrap" id="content" tabindex="-1">
+  <section id="home">
+    <div class="hero">
+      <div class="intro">
+        <div class="overline"><i></i> 研发 Agent 实战指南 <b>v0.12.2</b></div>
+        <h1>SayHi Code<span>.</span></h1>
+        <p>输入一句「订单在哪行变成已支付？」<br>看 Agent 如何调用工具检索源码，把证据带回会话。</p>
+        <div class="actions">
+          <a class="primary" href="atlas/#learn/01">从第一课开始 <span>→</span></a>
+          <a class="secondary" href="atlas/#grow/all">查看完整架构 <span>↗</span></a>
+        </div>
+        <a class="resume" id="resume" hidden href="atlas/">继续阅读</a>
+      </div>
+      <figure id="loop" aria-label="一次搜索的六步交互演示">
+        <div class="figure-head"><span><i></i> Agent Loop</span><b id="count">01 / 06</b></div>
+        <svg viewBox="0 0 530 220" class="board" role="img" aria-label="桌面端发起问题，Agent 向模型发送请求，在本地搜索后带回结果，模型再生成回答。">
+          <defs>
+            <pattern id="mesh" width="48" height="24" patternUnits="userSpaceOnUse"><path d="M0 12 24 0l24 12-24 12Z" stroke="#396166" fill="none" stroke-width=".6"/></pattern>
+            <linearGradient id="lid" x1="0" x2="1" y2="1"><stop stop-color="#e4ffbb"/><stop offset="1" stop-color="#81e59f"/></linearGradient>
+            <g id="chip"><path d="m-72 0 72 34 72-34v13L0 47l-72-34Z" fill="#193d41" stroke="#679193"/><path d="M0 34v13" stroke="#679193"/><path d="M-72 0 0-34 72 0 0 34Z" fill="#284b4f" stroke="#89a8a9"/></g>
+          </defs>
+          <rect width="530" height="220" fill="url(#mesh)" opacity=".32"/>
+          <g fill="none" stroke="#789598" stroke-width="2">
+            <path id="client-edge" d="M111 108h78"/>
+            <path id="model-edge" d="M292 97 376 55h38"/>
+            <path id="tool-edge" d="M292 116 376 158h38"/>
+          </g>
+          <path id="active-edge" d="M111 108h78" fill="none" stroke-width="3" stroke-dasharray="6 5" stroke="#c1ff91"/>
+          <g class="node" data-node="input" transform="translate(80 106)">
+            <path d="M-38-36q0-6 6-6h59q6 0 6 6v43h-71Z" fill="#4e777c" stroke="#a6c6c8" stroke-width="1.5"/>
+            <rect x="-33" y="-37" width="61" height="39" fill="#102e33" rx="2"/>
+            <path d="m-22-26 8 7-8 7m13 0H5" fill="none" stroke="#c5ff9e" stroke-width="3"/>
+            <path d="M-38 7h71l12 10v5h-95v-5Z" fill="#a6c6c8" stroke="#d9f9fb"/>
+            <path d="M-50 18h95" stroke="#527e83" stroke-width="2"/>
+            <text y="48">桌面端</text>
+          </g>
+          <g class="node" data-node="core" transform="translate(249 93)">
+            <use href="#chip" y="21"/><use href="#chip" y="6"/>
+            <path d="m-72-10 72 34 72-34V3L0 37l-72-34Z" fill="#449e77" stroke="#aff9be"/>
+            <path d="M0 24V37" stroke="#aff9be"/>
+            <path d="M-72-10 0-44 72-10 0 24Z" stroke="#e0ffbf" stroke-width="2" fill="url(#lid)"/>
+            <g fill="none" stroke="#103c36" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M-22-10Q-8-26 20-14l-10 2m10-2-3-7M22-9Q9 6-19-5l10-3m-10 3 3 7"/>
+            </g>
+            <path d="m-57 19 10 5m5 2 9 4m-24 4 10 5m5 2 9 4" stroke="#b5f791" stroke-width="2"/>
+            <text y="94">Agent Core</text>
+          </g>
+          <g class="node" data-node="model" transform="translate(444 48)">
+            <path d="M-30-12 0-27l30 15L0 4Z" fill="#b2d4ff" stroke="#daecff"/>
+            <path d="M-30-12 0 4v32l-30-16Z" fill="#80a7e0" stroke="#daecff"/>
+            <path d="M0 4l30-16v32L0 36Z" fill="#4c78ad" stroke="#c7e7ff"/>
+            <path d="M-21-7V25m11-26v31M0 15 30-1M0 25l30-16M-20-17 10-1m-20-21L20-7M20-17-10-1M10-22-20-7" stroke="#416492" stroke-width="1.4"/>
+            <text y="57">模型</text>
+          </g>
+          <g class="node" data-node="tool" transform="translate(444 157)">
+            <path d="M-34-22h23l8 8h32v36h-63Z" stroke="#ffebbd" stroke-width="1.5" fill="#c28338"/>
+            <path d="M-27-7h65l-8 30h-64Z" fill="#ffd47e" stroke="#fff0b7" stroke-width="1.5"/>
+            <g stroke="#7a4c22" stroke-width="2.6" fill="none"><circle cx="-2" cy="5" r="6"/><path d="m3 10 6 6"/></g>
+            <text y="46">search_source</text>
+          </g>
+        </svg>
+        <div class="scrub" id="scrub" aria-label="选择演示步骤"></div>
+        <figcaption>
+          <div><b id="stage">发送问题</b><span id="detail">客户端把本次需求和授权范围交给 Agent。</span></div>
+          <div class="buttons"><button type="button" id="play" aria-label="播放动画">▶</button><button type="button" id="next" aria-label="下一步">→</button></div>
+        </figcaption>
+      </figure>
+    </div>
+    <div class="section-head"><h2>动态运行图</h2><a href="atlas/#labs/base">全部 13 个实战案例 <span>↗</span></a></div>
+    <div class="featured">
+      <a href="atlas/#engines/both/2">
+        <svg viewBox="0 0 72 56" aria-hidden="true"><path d="M14 28h8c12 0 5-16 17-16h15M22 28c12 0 5 16 17 16h15M48 6l6 6-6 6m0 20 6 6-6 6"/><circle cx="11" cy="28" r="6"/><rect x="54" y="5" width="13" height="13" rx="2"/><rect x="54" y="37" width="13" height="13" rx="2"/></svg>
+        <h3>两种引擎，一次检索</h3><p>并排看 Pi 和自研 Core 如何控制循环。</p>
+      </a>
+      <a href="atlas/#run/12/8/recovery-2">
+        <svg viewBox="0 0 72 56" aria-hidden="true"><rect x="5" y="5" width="43" height="12" rx="3"/><rect x="5" y="22" width="43" height="12" rx="3"/><rect x="5" y="39" width="43" height="12" rx="3"/><path d="M13 11h8M13 28h8m-8 17h8"/><circle cx="50" cy="34" r="17"/><path d="M50 24v10l7 5"/></svg>
+        <h3>后台任务如何恢复</h3><p>模拟请求中断，判断何时重试、何时暂停。</p>
+      </a>
+      <a href="cluster/#take/map/5">
+        <svg viewBox="0 0 72 56" aria-hidden="true"><path d="M19 36h34M36 15v21"/><rect x="24" y="4" width="24" height="14" rx="3"/><rect x="5" y="29" width="22" height="16" rx="2"/><rect x="45" y="29" width="22" height="16" rx="2"/><path d="M2 50h28m12 0h28M31 11h10"/></svg>
+        <h3>Pro 与 Air 如何接力</h3><p>观察共享队列、租约过期和旧回执拒收。</p>
+      </a>
+    </div>
+    <div class="section-head"><h2>快速查阅</h2></div>
+    <div class="directory">
+      <a href="#courses">24 课地图 <span>从单体内核到分布式运行时</span></a>
+      <a href="#setup">配置流程 <span>模型、项目、审批、团队与后台</span></a>
+      <a href="#tickets">SayHi Code 研发工单 <span>产品需求与验收条件</span></a>
+      <a href="#sayhi-ai">SayHi AI 工单摘要 <span>管理平台 SH-01 至 SH-06</span></a>
+      <a href="atlas/#kit/tool">Tool、Rules 与 Skill <span>三份可以改写的教学样例</span></a>
+      <a href="notes/loop/">第一课文字讲义 <span>按调用顺序阅读最小闭环</span></a>
+    </div>
+  </section>
+  <section id="page" hidden></section>
+  <noscript>交互功能需要 JavaScript。可直接打开<a href="notes/map/">文字大纲</a>或<a href="notes/loop/">第一课讲义</a>。</noscript>
+</main>
+<footer class="wrap meta">
+  <a href="/">← 返回个人主页</a>
+  <span>教学演示与脱敏记录 · 不连接模型或实际队列</span>
+  <a href="credits/">源码版本与许可 ↗</a>
+</footer>
+<dialog id="finder" aria-label="搜索教程和工单">
+  <div class="search-line"><input type="search" id="query" placeholder="输入课名、配置、关键词或工单号" aria-label="搜索关键词" autocomplete="off"><button type="button" id="close" aria-label="关闭搜索">关闭</button></div>
+  <div id="results"></div>
+</dialog>
+</body>
+</html>

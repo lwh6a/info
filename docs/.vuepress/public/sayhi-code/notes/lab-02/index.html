@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>实战 2 · 大模型怎么知道有哪些工具，又如何调用到本地的 execute？ · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css"></head>
+<body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
+<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/02">查看对应动图 ↗</a></nav><div class="check">项目实战 02 · 本文保留当时的版本和旧称 Code Desk。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 2 · 大模型怎么知道有哪些工具，又如何调用到本地的 execute？</h1>
+<p>接着<a href="../lab-01/">第一课的 Agent Loop</a>往下读。上次我们把“执行工具”当成一步，这次把它展开。先在 IDEA 打开 Code Desk 的 <code>src/agent.ts</code> 第 54 行，再打开 Pi 的 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L725">agent-loop.ts 第 725 行</a>。两个窗口并排看，找出连接它们的字符串 <code>search_source</code>。</p>
+<p>沿用上一课的例子。你选择「制定计划」，授权查看 <code>OrderService.java</code>，提问「订单在哪一行变成已支付？给出防止重复处理的计划。」假设模型选择搜索 <code>setStatus</code>。下文的 Java 文件、调用 ID、模型输出和行号 87 都是教学示例。源码位置按 Code Desk 0.2.2 和 Pi v1.10.0 标注。</p>
+<h2>先猜一猜，哪一端知道什么？</h2>
+<table>
+<thead>
+<tr>
+<th>本机 Code Desk 和 Pi</th>
+<th>模型服务</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>有 <code>search</code> 对象，里面有 <code>execute</code> 函数，函数能访问本轮已选文件</td>
+<td>收到工具名 <code>search_source</code>、用途和参数规则，以及任务消息</td>
+</tr>
+<tr>
+<td>按名查找对象，验证参数，执行检索</td>
+<td>根据任务和可用工具生成调用请求，给出 <code>keyword</code></td>
+</tr>
+<tr>
+<td>把命中行打包进下一轮请求</td>
+<td>依据检索结果继续回答或申请另一次调用</td>
+</tr>
+</tbody>
+</table>
+<p><strong>跟住两个值就能读完这节课。</strong> <code>search_source</code> 让 Pi 找回本地对象，<code>call_1</code> 把本次请求和它的结果配成一对。</p>
+<h2>1. Code Desk 把一个有方法的对象交给 Pi</h2>
+<p>在 Code Desk 的 <code>src/agent.ts</code> 看第 23、25–27、54–71 行。把检索细节暂时折叠，剩下这些代码。</p>
+<pre><code class="language-ts">const query = obj({ keyword: str({ minLength: 1 }) });
+
+// 在 readTools(run, accessed) 内部
+const files = run.files.map(file =&gt; ({ path: file.path, ...selectedText(file) }));
+const search: AgentTool&lt;typeof query&gt; = {
+  name: 'search_source', label: '检索代码', parameters: query,
+  description: '在本轮授权文件里查找字面文本，返回匹配文件、行号及摘要。',
+  async execute(_, { keyword }) {
+    // 第 58–68 行扫描上面的 files
+  },
+};
+return [list, read, search];
+</code></pre>
+<p>这里有三个名字。局部变量 <code>search</code> 方便开发者写代码，<code>label</code> 给人看，<code>name</code> 才是通信时双方约定的工具名。把局部变量改为 <code>findText</code> 并同步改掉引用，模型仍然会看到 <code>search_source</code>。</p>
+<p>再看第 186–203 行。Code Desk 根据模式组装本轮工具数组，把它放到 <code>new Agent({ initialState: { model, tools, systemPrompt } })</code> 中。注册的动作到这里就完成了。</p>
+<table>
+<thead>
+<tr>
+<th>模式</th>
+<th>本轮注册的工具</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>chat</code> 只问答</td>
+<td>空数组</td>
+</tr>
+<tr>
+<td><code>plan</code> 制定计划</td>
+<td><code>list_scope</code>、<code>read_source</code>、<code>search_source</code></td>
+</tr>
+<tr>
+<td><code>propose</code> 生成差异</td>
+<td>上述三个工具加 <code>submit_changes</code>，提交候选修改</td>
+</tr>
+</tbody>
+</table>
+<p>第 188 行的计划提示要求先使用 <code>read_source</code> 或 <code>search_source</code>。这条指令解释了什么时候该用工具。第 193 行的数组决定本机能执行哪些工具。提示里写了一个名字，无法凭空注册对应的方法。</p>
+<h2>2. Pi 把同一份工具分成两条路径</h2>
+<p>在 Pi 的 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts#L83">createMutableAgentState</a> 看这两行，注意 <code>slice</code> 和 <code>map</code> 的区别。</p>
+<pre><code class="language-ts">let tools = initialState?.tools?.slice() ?? [];
+const initialMessage = createInitialSystemMessage(initialState?.systemPrompt, tools.map(toToolDeclaration));
+</code></pre>
+<ul>
+<li><strong>执行路径</strong>　<code>slice()</code> 浅拷贝数组。里面的 <code>search</code> 还是原来的对象，仍有 <code>execute</code>。稍后 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent.ts#L469">createContextSnapshot</a> 把它带到 <code>currentContext.tools</code>，第 725 行会从这里找。</li>
+<li><strong>声明路径</strong>　<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/utils/transcript.ts#L123">上面的 toToolDeclaration</a> 为这个工具取出 <code>name</code>、<code>description</code> 和 <code>parameters</code>。Pi 用 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/utils/transcript.ts#L10">toolsAdded</a> 把声明记在内部系统消息中。这一步还没发送 HTTP 请求。</li>
+</ul>
+<p>可以对照 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/types.ts#L478">AgentTool 的定义</a>。<code>AgentTool</code> 扩展了模型工具声明的类型，增加本地显示名、执行方法等。TypeScript 的 <code>AgentTool&lt;typeof query&gt;</code> 负责开发时的类型检查。运行时模型能读到的参数规则来自实际的 <code>query</code> 对象。</p>
+<h2>3. 模型在 HTTP 请求里看到了什么？</h2>
+<p>Code Desk 的 <code>src/agent.ts</code> 第 181 行选用 <code>openai-completions</code>，第 208 行调用 <code>streamSimple</code>。在 Pi 的 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/api/openai-completions.ts#L730">buildParams</a> 里，Pi 汇总生效的工具声明，然后在<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/api/openai-completions.ts#L780">第 780 行</a>执行下面这句。</p>
+<pre><code class="language-ts">params.tools = convertTools(transcriptTools.requestTools, compat);
+</code></pre>
+<p>读 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/api/openai-completions.ts#L1443">convertTools 的返回值</a>。下面是发往 <code>POST /chat/completions</code> 的请求示意，精简了消息和模型参数，只展开三个工具中的一个。</p>
+<pre><code class="language-json">{
+  &quot;messages&quot;: [
+    { &quot;role&quot;: &quot;system&quot;, &quot;content&quot;: &quot;只做分析计划。必须先用 read_source 或 search_source 检查相关文件…&quot; },
+    { &quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;订单在哪一行变成已支付？给出防止重复处理的计划。&quot; }
+  ],
+  &quot;stream&quot;: true,
+  &quot;tools&quot;: [{
+    &quot;type&quot;: &quot;function&quot;,
+    &quot;function&quot;: {
+      &quot;name&quot;: &quot;search_source&quot;,
+      &quot;description&quot;: &quot;在本轮授权文件里查找字面文本，返回匹配文件、行号及摘要。&quot;,
+      &quot;parameters&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;properties&quot;: { &quot;keyword&quot;: { &quot;type&quot;: &quot;string&quot;, &quot;minLength&quot;: 1 } },
+        &quot;required&quot;: [&quot;keyword&quot;],
+        &quot;additionalProperties&quot;: false
+      }
+    }
+  }]
+}
+</code></pre>
+<p>看最外层。<code>messages</code> 和 <code>tools</code> 是同级字段。模型结合用户问题、系统说明、工具描述和参数规则生成下一段输出。假设它想先定位调用处，就可以选 <code>search_source</code>，填入 <code>keyword</code>。也可能先读文件、选择别的关键词，甚至只回答文字。这里没有强制指定某一个工具。</p>
+<p><strong>两个细节值得自己核对。</strong></p>
+<ul>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/schema/src/builders.ts#L219">obj 的实现</a> 默认把非可选字段放进 <code>required</code>，并关闭额外属性。这就是一行 <code>obj({ keyword: str({ minLength: 1 }) })</code> 怎样变成上面的 JSON Schema。</li>
+<li>工具声明不包含 <code>execute</code> 或文件对象。代码文本另有传输路径。Code Desk 的 <code>src/agent.ts</code> 第 123–131 行把需求、已选历史、文件节选等编码为用户消息。计划模式每个所选范围首轮最多取开头 1,400 个字符，后续命中行还可能通过工具结果发送。</li>
+</ul>
+<h2>4. 模型返回调用数据，Pi 把字符串解析成对象</h2>
+<p>这是流式协议。假设两次收到的 <code>delta.tool_calls[0].function.arguments</code> 文本依次是下面两段。</p>
+<pre><code class="language-text">{&quot;keyword&quot;:&quot;set
+Status&quot;}
+</code></pre>
+<p>按顺序直接拼接，得到 <code>{&quot;keyword&quot;:&quot;setStatus&quot;}</code>。把同一次调用的信息放在一起看，下面用 JS 对象写法直观展示字符串与对象的差异。</p>
+<pre><code class="language-js">// 协议侧的合并示意。arguments 外面还有一对单引号，值是字符串。
+{ id: 'call_1', type: 'function',
+  function: { name: 'search_source', arguments: '{&quot;keyword&quot;:&quot;setStatus&quot;}' } }
+
+// Pi 内部的 assistant.content 中的一个元素。arguments 已经是对象。
+{ type: 'toolCall', id: 'call_1',
+  name: 'search_source', arguments: { keyword: 'setStatus' } }
+</code></pre>
+<p>读源码时依次找三处。</p>
+<ol>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/api/openai-completions.ts#L570">接收工具调用片段</a>。Pi 用 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/api/openai-completions.ts#L408">index 或 id</a> 找到同一个调用，把参数片段交给 <code>append</code>。</li>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/api/openai-completions.ts#L375">结束工具调用块</a>。<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/utils/streaming-json.ts#L485">finish()</a> 对完整文本做最终解析。流还没结束时看到半个 <code>set</code>，不会先搜索一次。</li>
+<li><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L268">回到第一课的第 268 行</a>。Pi 从完整助手消息中筛出 <code>type === &quot;toolCall&quot;</code> 的块。如果模型只在普通文字里写了 <code>search_source(&quot;setStatus&quot;)</code>，筛选结果为空。若输出因长度上限而截断，<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L277">第 277 行</a>也会阻止执行该批调用。</li>
+</ol>
+<h2>5. 盯住第 725 行和第 835 行，看看谁调用谁</h2>
+<p>Code Desk 的 <code>src/agent.ts</code> 第 203 行配置了 <code>toolExecution: 'sequential'</code>。所以 Pi 从 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L529">executeToolCalls</a> 走到串行分支，<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L559">第 559 行</a>先准备，<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L568">第 568 行</a>再执行。先跳过并行分支。</p>
+<p>在 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L714">prepareToolCall 第 714 行</a>，你会发现 <code>tools</code> 默认来自 <code>currentContext.tools</code>。还记得第 2 步保留下来的完整对象吗？它就在这里。</p>
+<pre><code class="language-ts">// 第 725 行
+const tool = tools.find((t) =&gt; t.name === toolCall.name);
+
+// 第 735–736 行
+const preparedToolCall = prepareToolCallArguments(tool, toolCall);
+const validatedArgs = validateToolArguments(tool, preparedToolCall);
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>停在哪一行</th>
+<th>看哪个表达式</th>
+<th>本例中的值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L725">725</a></td>
+<td><code>toolCall.name</code></td>
+<td><code>&quot;search_source&quot;</code></td>
+</tr>
+<tr>
+<td>726</td>
+<td><code>tool.name</code>、<code>typeof tool.execute</code></td>
+<td><code>&quot;search_source&quot;</code>、<code>&quot;function&quot;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L737">737</a></td>
+<td><code>validatedArgs</code></td>
+<td><code>{ keyword: &quot;setStatus&quot; }</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L835">835</a></td>
+<td><code>prepared.toolCall.id</code>、<code>prepared.args.keyword</code></td>
+<td><code>&quot;call_1&quot;</code>、<code>&quot;setStatus&quot;</code></td>
+</tr>
+</tbody>
+</table>
+<p>用 Java 的思路想，类似从一组已注册的对象中按名字取出一个，再调用它的接口方法。在这个版本里查找用的是数组的 <code>find</code>。不存在的名字会在第 726 行被拦下。空字符串 <code>keyword: &quot;&quot;</code> 不满足最小长度，<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/utils/validation.ts#L54">参数校验</a>会失败。两者都不会进入检索实现。</p>
+<p>校验通过后，Pi 还会调用 Code Desk 的 <code>beforeToolCall</code>，检查取消状态、是否已经有候选修改等。放行后，<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L766">第 766 行</a>把找到的工具对象和校验后的参数放进同一个对象，交给 <code>executePreparedToolCall</code>。</p>
+<pre><code class="language-ts">// Pi 第 835 行的调用，省略最后一个更新回调的函数体
+const result = await prepared.tool.execute(
+  prepared.toolCall.id,
+  prepared.args as never,
+  signal,
+  onUpdateCallback,
+);
+
+// 代入本例，只保留 search 实际使用的形参位置
+await search.execute(&quot;call_1&quot;, { keyword: &quot;setStatus&quot; });
+</code></pre>
+<p><strong>第 835 行的调用者就是本机 Pi。</strong> 模型提供数据，Pi 执行普通的方法调用。这里的 <code>as never</code> 只出现在 TypeScript 源码中，运行时第二个参数依然是对象。</p>
+<h2>6. 跨回 Code Desk，看懂两个形参和一个闭包</h2>
+<p>跳回 <code>src/agent.ts</code> 第 57 行。对照 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/types.ts#L495">AgentTool.execute 的签名</a>，下面两种写法对取参数而言等价。</p>
+<pre><code class="language-ts">async execute(_, { keyword }) { /* … */ }
+
+async execute(toolCallId, params) {
+  const keyword = params.keyword;
+  // 此时 toolCallId 为 &quot;call_1&quot;，keyword 为 &quot;setStatus&quot;
+}
+</code></pre>
+<ul>
+<li><code>_</code> 接收调用 ID。它只是一个普通的形参名，表示本工具不使用它。Pi 仍会保存这个 ID。</li>
+<li><code>{ keyword }</code> 对第二个参数做对象解构。Pi 还传了取消信号和更新回调，此方法没有声明这两个形参。</li>
+<li><code>files</code> 从哪里来？第 27 行在 <code>readTools</code> 内创建它，第 57 行在同一作用域定义方法。方法稍后被调用时仍能访问这批文件，这就是闭包。检索用的 <code>signal</code>、<code>report</code>、<code>accessed</code> 也来自外层。</li>
+</ul>
+<p>第 61–68 行遍历本轮已选文件范围，逐行执行 <code>line.includes(keyword)</code>，按大小写做字面匹配。行号是 <code>index + file.firstLine</code>。假设授权从第 80 行开始，数组下标为 7 的命中行就显示为 87。每行取开头最多 240 个字符，最多返回 32 条。模型只传关键词，不能通过这个工具另选磁盘路径。</p>
+<p>没有匹配时结果是「未命中」，这也是一次完成的检索。第 62 行在扫描该文件前就执行了 <code>accessed.add(file.path)</code>。因此 <code>src/main.ts</code> 第 189 行的 <code>answer.accessed.length &gt; 0</code> 能证明访问过文件，不能证明找到了支持结论的代码。如果首次制定计划时模型仅列文件或只给文字，没有读或搜过文件，Code Desk 会按问答保存。</p>
+<h2>7. 为什么结果要带 call_1？</h2>
+<p>Code Desk 第 21 行的 <code>reply</code> 返回文本内容。Pi 在 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L933">createToolResultMessage</a> 为它加上 <code>role: &quot;toolResult&quot;</code> 和 <code>toolCallId: &quot;call_1&quot;</code>，再由<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L284">第 284 行</a>放进上下文。下一次请求会保留<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/api/openai-completions.ts#L1287">助手原来的调用</a>，并紧跟<a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/api/openai-completions.ts#L1340">对应的结果</a>。</p>
+<pre><code class="language-json">{
+  &quot;role&quot;: &quot;tool&quot;,
+  &quot;tool_call_id&quot;: &quot;call_1&quot;,
+  &quot;content&quot;: &quot;OrderService.java:87 order.setStatus(PAID);&quot;
+}
+</code></pre>
+<p>假如同一条回复要求搜两次，第一次搜 <code>setStatus</code>，第二次搜 <code>isPaid</code>，两次的 <code>name</code> 都是 <code>search_source</code>，两次都走第 57 行。分别用 <code>call_1</code> 和 <code>call_2</code> 才能知道每份结果对应哪个问题。模型现在可以依据命中行作答，也可以请求 <code>read_source</code> 查看上下文。</p>
+<h2>在 IDEA 里复习</h2>
+<p>按 <code>⌘⇧O</code> 找文件，按 <code>⌘L</code> 跳到行号，或直接搜索方法名。第一次只读下列五处，按顺序说出每一步多了什么、少了什么。</p>
+<ol>
+<li>Code Desk 的 <code>src/agent.ts:54</code>，完整的本机工具对象。</li>
+<li>Pi 的 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/utils/transcript.ts#L123">transcript.ts:123</a>，只留声明。</li>
+<li>Pi 的 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/ai/src/api/openai-completions.ts#L570">openai-completions.ts:570</a>，查看模型返回的工具名和字符串参数片段。</li>
+<li>Pi 的 <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L725">agent-loop.ts:725</a> → <a href="https://github.com/earendil-works/pi/blob/23b38e60d3506a7fefc2b31db65e680f4d7a8350/packages/agent/src/agent-loop.ts#L835">835</a>，找到对象并调用它。</li>
+<li>回到 Code Desk 的 <code>src/agent.ts:57</code>，参数解构，第 64 行查找命中。</li>
+</ol>
+<p><strong>静态阅读与运行调试的区别</strong>　单独打开的 <code>&lt;教学目录&gt;/pi-1.10.0</code> 是阅读副本。Code Desk 实际运行 Electron 主进程里的编译文件，调试器需要附加到主进程。若源码断点没有绑定，可在 Code Desk 工程下找下面的 JS 位置。行号按本机当前安装版本，重新构建后优先搜索对应语句。</p>
+<table>
+<thead>
+<tr>
+<th>源码</th>
+<th>Code Desk 下对应的运行文件</th>
+<th>建议观察</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>openai-completions.ts:780</code></td>
+<td><code>node_modules/@earendil-works/pi-ai/dist/api/openai-completions.js:547</code></td>
+<td>跨过赋值后只看 <code>params.tools</code></td>
+</tr>
+<tr>
+<td><code>agent-loop.ts:725</code></td>
+<td><code>node_modules/@earendil-works/pi-agent-core/dist/agent-loop.js:488</code></td>
+<td>跨过查找后看 <code>tool.name</code></td>
+</tr>
+<tr>
+<td><code>agent-loop.ts:835</code></td>
+<td><code>node_modules/@earendil-works/pi-agent-core/dist/agent-loop.js:574</code></td>
+<td>看 <code>prepared.args</code>，步入 <code>execute</code></td>
+</tr>
+<tr>
+<td><code>src/agent.ts:57</code></td>
+<td><code>dist/agent.js:44</code>，方法内第 51 行匹配</td>
+<td>看 <code>keyword</code> 和 <code>file.firstLine</code></td>
+</tr>
+</tbody>
+</table>
+<p>在本地工程按文件名搜索，Pi 代码请对照下方标注的固定版本。</p>
+<p><strong>最后做一道判断题。</strong> 工具名正确，参数也正确，模型在普通回答中打印了完整 JSON，会执行吗？不会。回到第 268 行，先看内容块的 <code>type</code>。只有结构化的 <code>toolCall</code> 才会进入后续分发。反过来，即便收到结构化请求，如果本轮没有注册对应工具，第 725 行也找不到可执行对象。</p>
+</main>
+<footer class="meta wrap"><a href="../../">← 教程首页</a><a href="#top">回到开头 ↑</a><a href="../../credits/">源码版本与许可</a></footer></body></html>

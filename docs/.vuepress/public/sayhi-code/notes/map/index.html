@@ -1,0 +1,963 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>Agent 工程 · 从单体内核到运行时 · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css"></head>
+<body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
+<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#guide/base">查看对应动图 ↗</a></nav><h1>Agent 工程 · 从单体内核到运行时</h1>
+<p><a href="../../atlas/#guide/base">课程地图</a>　·　<a href="../../atlas/#learn/01">从第 01 课开始</a>　·　<a href="../../atlas/#compare/loop">三个框架对照</a>　·　<a href="../../atlas/#kit/tool">Tool、Rules、Skill 样例</a>　·　<a href="../../atlas/#labs/base">SayHi Code 实战库</a></p>
+<h2>先在脑子里放一张图</h2>
+<p><strong>贯穿案例</strong>　订单支付成功后，订单状态在哪里改变？请给出文件、行号和依据。</p>
+<p>先观察一次运行。消息给模型提供依据，模型提出下一步，宿主执行允许的动作并回填。记录、计划、插件和团队都可以从这条路径找到接入点。</p>
+<p><a href="../../atlas/#guide/base">播放本节流程图 →</a></p>
+<p>图中省略传输异常和主动取消。Pi 中有工具结果、插话、后续消息及显式继续等分支。宿主的请求上限属于执行策略，不能从一个 while 推断出所有运行约束。</p>
+<table>
+<thead>
+<tr>
+<th>同一问题的三条路径</th>
+<th>本例计数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>已有证据</td>
+<td>1 次模型请求 · 0 次工具调用</td>
+</tr>
+<tr>
+<td>先查一次</td>
+<td>2 次模型请求 · 1 次工具调用</td>
+</tr>
+<tr>
+<td>同批查两处</td>
+<td>2 次模型请求 · 2 次工具调用</td>
+</tr>
+</tbody>
+</table>
+<p><strong>学习顺序</strong>　Pi 的 agent 与 ai 包 → Pi Coding Agent → Deep Agents → DeepSeek Harness → 可靠运行 → 团队。Pi 适合读清内核，Deep Agents 适合看长任务中间件，dsh 适合看插件的装配和生命周期。dsh 也有精简配置。这里按要增加的概念排列，不给框架做总分排名。</p>
+<p>SayHi Code 只作为实战对照。原 04「自研 Agent Core」移入项目选修，主线不要求重写框架。 教学示例沿用 OrderService.java、setStatus、call_1 与 J42。示例行号不代表你的实际订单仓库。</p>
+<h2>六个模块，一条主线</h2>
+<table>
+<thead>
+<tr>
+<th>模块</th>
+<th>课号</th>
+<th>主要参照</th>
+<th>需求维度</th>
+<th>阶段成果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../../atlas/#guide/base/1">A 单体内核</a></td>
+<td>01–05</td>
+<td>Pi Agent Core + Pi AI</td>
+<td>一条指令怎样变成一次完整行动？</td>
+<td>调用时序图</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#guide/base/2">B 个人能力</a></td>
+<td>06–10</td>
+<td>Pi Coding Agent</td>
+<td>怎样把自己的工作方式交给一个 Agent？</td>
+<td>Tool · Rules · Skill</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#guide/base/3">C 单体长任务</a></td>
+<td>11–14</td>
+<td>Deep Agents</td>
+<td>材料变多、需要跨步骤工作时，状态放在哪里？</td>
+<td>工作区与任务状态</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#guide/base/4">D 插件与执行边界</a></td>
+<td>15–17</td>
+<td>DeepSeek Harness</td>
+<td>怎样换一个组件，仍能管住一次工具调用？</td>
+<td>装配图与权限表</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#guide/base/5">E 验收与运行时</a></td>
+<td>18–22</td>
+<td>跨框架 · Agent Runtime</td>
+<td>怎样证明做对了，进程退出后又怎样继续？</td>
+<td>验收表与恢复策略</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#guide/base/6">F 协作与平台</a></td>
+<td>23–24</td>
+<td>按规模选学</td>
+<td>单体已经可靠，什么时候值得多一个执行者？</td>
+<td>委派协议与版本清单</td>
+</tr>
+</tbody>
+</table>
+<p>P0 为个人研发 Agent 的基础与可靠性要求。P1 在出现对应需求时加入。P2 在规模和协作产生明确收益时再学。优先级不改变课号。</p>
+<h2>24 课速查</h2>
+<table>
+<thead>
+<tr>
+<th>课号与主题</th>
+<th>优先级</th>
+<th>本课问题</th>
+<th>学完留下什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../../atlas/#learn/01">01 最小闭环</a></td>
+<td>P0</td>
+<td>点一次发送，Agent 怎么查到第 87 行并把回复送回界面？</td>
+<td>画出一次发送、两次模型请求和一条会话记录的路径</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#learn/02">02 状态、消息与上下文</a></td>
+<td>P0</td>
+<td>模型下一轮到底能看见什么？</td>
+<td>一份四条消息的样例与字段归属表</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#learn/03">03 模型通信与流式响应</a></td>
+<td>P0</td>
+<td>换模型要改循环吗？流出来的半段参数能执行吗？</td>
+<td>一张请求字段与流式事件对照表</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#learn/04">04 工具调用与结果回填</a></td>
+<td>P0</td>
+<td>模型写出一个工具名后，哪一行代码让本机真正动手？</td>
+<td>一份工具声明、调用、结果三联样例</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#learn/05">05 循环控制与事件</a></td>
+<td>P0</td>
+<td>已经显示回答，为什么还可能继续？怎样真正停止？</td>
+<td>一张继续、停止、失败、取消的状态表</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#learn/06">06 设计自己的 Tool</a></td>
+<td>P0</td>
+<td>哪一个日常动作值得做成工具？</td>
+<td>一张可复用的只读 Tool 设计卡</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#learn/07">07 Rules 与强制边界</a></td>
+<td>P0</td>
+<td>哪些规范写给模型看，哪些限制必须由程序执行？</td>
+<td>一份项目规则草稿与对应的执行检查表</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#learn/08">08 把工作方法写成 Skill</a></td>
+<td>P0</td>
+<td>怎样让 Agent 只在需要时读你的排查方法？</td>
+<td>一个带适用范围和反例的 SKILL.md 草稿</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#learn/09">09 会话、历史与分支</a></td>
+<td>P0</td>
+<td>关闭再打开，为什么可以沿着原来的问题继续？</td>
+<td>一张会话树与两份分支上下文</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#learn/10">10 上下文预算与压缩</a></td>
+<td>P0</td>
+<td>一万行搜索结果怎样放进下一轮？</td>
+<td>一份输入预算表和一份可回查的摘要</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#learn/11">11 用中间件组合能力</a></td>
+<td>P1</td>
+<td>已经有循环，怎样加能力又不把所有逻辑写进循环里？</td>
+<td>一张中间件插入位置图</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#learn/12">12 文件工作区与证据检索</a></td>
+<td>P1</td>
+<td>大段结果放在哪里，下一轮如何少读也能查准？</td>
+<td>一份工作区路径表和可回查的证据清单</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#learn/13">13 计划、待办与人工中断</a></td>
+<td>P1</td>
+<td>如何把“定位到了”与“已经完成”分开？</td>
+<td>一份带完成条件、阻塞原因和审批点的任务表</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#learn/14">14 跨会话知识与长期记忆</a></td>
+<td>P1</td>
+<td>哪些信息值得让下一个会话继承？</td>
+<td>一份知识、规则、会话状态、记忆候选的分类表</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#learn/15">15 从精简配置读插件架构</a></td>
+<td>P1</td>
+<td>让循环、工具、存储都可替换，运行时到底怎样装配？</td>
+<td>一张 profile → bundle → 插件 → 服务的装配图</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#learn/16">16 MCP 与外部工具</a></td>
+<td>P1</td>
+<td>本机已经能执行搜索，何时值得接一台外部服务？</td>
+<td>一份本地工具与 MCP 服务的选择表及参数映射</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#learn/17">17 审批、隔离与可回退变更</a></td>
+<td>P0</td>
+<td>模型想改文件，谁有权批准？批准后文件变了怎么办？</td>
+<td>一张权限决策表与过期候选处理流程</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#learn/18">18 结果验收与回归评估</a></td>
+<td>P0</td>
+<td>模型说完成了，有什么独立证据？</td>
+<td>一份带正例、反例和缺证状态的验收表</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#learn/19">19 运行追踪、成本与模型选择</a></td>
+<td>P0</td>
+<td>任务变慢、变贵或中断了，怎么还原发生过什么？</td>
+<td>一条脱敏事件时间线和一份请求预算表</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#learn/20">20 单机 Runtime 与失败恢复</a></td>
+<td>P0</td>
+<td>桌面关掉以后谁接着做？进程崩溃后哪一步可以重试？</td>
+<td>一张持久任务状态机和一份按阶段恢复表</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#learn/21">21 事件、调度与取消</a></td>
+<td>P1</td>
+<td>人没有发消息，什么事件值得唤醒 Agent？</td>
+<td>一张事件订阅表和一份并发、取消策略</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#learn/22">22 分布式 Runtime 与接管</a></td>
+<td>P2</td>
+<td>Pro 掉线后 Air 能接管吗？旧结果会不会覆盖新结果？</td>
+<td>一张部署图和一张故障时序表</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#learn/23">23 子任务、编排与独立复核</a></td>
+<td>P2</td>
+<td>什么时候一个 Agent 不够用？</td>
+<td>一份委派单、依赖图和结果合并规则</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#learn/24">24 常驻团队与平台治理</a></td>
+<td>P2</td>
+<td>多个项目想复用一位专家，什么可以共享，什么要隔离？</td>
+<td>一份岗位资产清单、权限矩阵与版本发布记录</td>
+</tr>
+</tbody>
+</table>
+<h2>各模块接在循环的哪一步</h2>
+<p>读三个框架时，先找消息由谁组织、模型由谁调用、工具由谁执行、循环由谁控制。工具按需使用，纯文本回答可以直接结束。长期记忆、插件、后台队列和多 Agent 都可以晚些再加。</p>
+<table>
+<thead>
+<tr>
+<th>位置</th>
+<th>要弄清的问题</th>
+<th>对应课程</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>完整回路</td>
+<td>谁把模型、消息和工具连起来？先在 Pi 看循环，再看中间件和插件怎样接入。</td>
+<td><a href="../../atlas/#learn/01">01</a>、<a href="../../atlas/#learn/11">11</a>、<a href="../../atlas/#learn/15">15</a></td>
+</tr>
+<tr>
+<td>组织消息</td>
+<td>本轮需要哪些历史、项目规则、技能和跨会话资料？</td>
+<td><a href="../../atlas/#learn/02">02</a>、<a href="../../atlas/#learn/07">07</a>、<a href="../../atlas/#learn/08">08</a>、<a href="../../atlas/#learn/09">09</a>、<a href="../../atlas/#learn/10">10</a>、<a href="../../atlas/#learn/14">14</a></td>
+</tr>
+<tr>
+<td>请求模型</td>
+<td>送出去的请求长什么样，增量如何拼成可处理的响应？</td>
+<td><a href="../../atlas/#learn/03">03</a></td>
+</tr>
+<tr>
+<td>执行与回填</td>
+<td>怎样找到工具、限定权限、取得证据，并把结果和原请求配对？</td>
+<td><a href="../../atlas/#learn/04">04</a>、<a href="../../atlas/#learn/06">06</a>、<a href="../../atlas/#learn/12">12</a>、<a href="../../atlas/#learn/16">16</a>、<a href="../../atlas/#learn/17">17</a></td>
+</tr>
+<tr>
+<td>继续或停止</td>
+<td>有新工具结果、未完成事项或审批等待时，控制权交给谁？</td>
+<td><a href="../../atlas/#learn/05">05</a>、<a href="../../atlas/#learn/13">13</a></td>
+</tr>
+<tr>
+<td>追踪与验收</td>
+<td>贯穿一次运行记录证据，结束后判断结果和成本是否达标。</td>
+<td><a href="../../atlas/#learn/18">18</a>、<a href="../../atlas/#learn/19">19</a></td>
+</tr>
+<tr>
+<td>跨运行管理</td>
+<td>同一个任务需要多次执行、换机器或换角色时，谁保存进度、分配和接管？</td>
+<td><a href="../../atlas/#learn/20">20</a>、<a href="../../atlas/#learn/21">21</a>、<a href="../../atlas/#learn/22">22</a>、<a href="../../atlas/#learn/23">23</a>、<a href="../../atlas/#learn/24">24</a></td>
+</tr>
+</tbody>
+</table>
+<h2>按需要选路</h2>
+<ul>
+<li><strong><a href="../../atlas/#guide/core">只学最小内核</a></strong>　<a href="../../atlas/#learn/01/1/core">01</a> → <a href="../../atlas/#learn/02/1/core">02</a> → <a href="../../atlas/#learn/03/1/core">03</a> → <a href="../../atlas/#learn/04/1/core">04</a> → <a href="../../atlas/#learn/05/1/core">05</a>。从一次直接回答走到一次本机搜索。能判断下一轮由谁发起、何时退出，就可以先停。</li>
+<li><strong><a href="../../atlas/#guide/kit">沉淀自己的能力</a></strong>　<a href="../../atlas/#learn/01/1/kit">01</a> → <a href="../../atlas/#learn/04/1/kit">04</a> → <a href="../../atlas/#learn/06/1/kit">06</a> → <a href="../../atlas/#learn/07/1/kit">07</a> → <a href="../../atlas/#learn/08/1/kit">08</a> → <a href="../../atlas/#learn/09/1/kit">09</a> → <a href="../../atlas/#learn/10/1/kit">10</a> → <a href="../../atlas/#learn/18/1/kit">18</a>。已有基础可从 06 开始。先把一次手工检索变成 Tool、Rules 与 Skill，再验证它能否在新会话复用。</li>
+<li><strong><a href="../../atlas/#guide/runtime">单机 Runtime 优先</a></strong>　<a href="../../atlas/#learn/01/1/runtime">01</a> → <a href="../../atlas/#learn/02/1/runtime">02</a> → <a href="../../atlas/#learn/04/1/runtime">04</a> → <a href="../../atlas/#learn/05/1/runtime">05</a> → <a href="../../atlas/#learn/07/1/runtime">07</a> → <a href="../../atlas/#learn/09/1/runtime">09</a> → <a href="../../atlas/#learn/10/1/runtime">10</a> → <a href="../../atlas/#learn/17/1/runtime">17</a> → <a href="../../atlas/#learn/18/1/runtime">18</a> → <a href="../../atlas/#learn/19/1/runtime">19</a> → <a href="../../atlas/#learn/20/1/runtime">20</a> → <a href="../../atlas/#learn/21/1/runtime">21</a>。接着已学的循环与会话看验收、追踪、重启和调度。先不引入团队和集群。</li>
+<li><strong><a href="../../atlas/#guide/cluster">Pro 与 Air 接力</a></strong>　<a href="../../atlas/#learn/05/1/cluster">05</a> → <a href="../../atlas/#learn/09/1/cluster">09</a> → <a href="../../atlas/#learn/17/1/cluster">17</a> → <a href="../../atlas/#learn/18/1/cluster">18</a> → <a href="../../atlas/#learn/19/1/cluster">19</a> → <a href="../../atlas/#learn/20/1/cluster">20</a> → <a href="../../atlas/#learn/21/1/cluster">21</a> → <a href="../../atlas/#learn/22/1/cluster">22</a>。先在单机上分清任务状态和外部副作用，再考虑如何交接执行权。</li>
+<li><strong><a href="../../atlas/#guide/team">多岗位协作</a></strong>　<a href="../../atlas/#learn/04/1/team">04</a> → <a href="../../atlas/#learn/07/1/team">07</a> → <a href="../../atlas/#learn/08/1/team">08</a> → <a href="../../atlas/#learn/13/1/team">13</a> → <a href="../../atlas/#learn/14/1/team">14</a> → <a href="../../atlas/#learn/17/1/team">17</a> → <a href="../../atlas/#learn/18/1/team">18</a> → <a href="../../atlas/#learn/19/1/team">19</a> → <a href="../../atlas/#learn/20/1/team">20</a> → <a href="../../atlas/#learn/23/1/team">23</a> → <a href="../../atlas/#learn/24/1/team">24</a>。先约定任务、权限、交付和复核，再把可以独立验收的工作拆给不同角色。</li>
+</ul>
+<p>你已经读过第一轮，建议先用 01、04、05 三课自测，再把 06–08 做成自己的资产。确认能区分会话和任务后，直接看 17–21。</p>
+<h2>三个框架对照</h2>
+<table>
+<thead>
+<tr>
+<th>同一问题</th>
+<th>Pi</th>
+<th>Deep Agents</th>
+<th>DeepSeek Harness</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../../atlas/#compare/loop">循环由谁驱动</a></td>
+<td>runLoop 明确写出内外两层循环。</td>
+<td>create_deep_agent 交给 LangChain 的 create_agent 组装执行图。</td>
+<td>agent-loop 插件分步推进，工具批次交给工具服务。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#compare/compose">如何加一项能力</a></td>
+<td>Coding Agent 扩展通过 registerTool 注册能力。</td>
+<td>按配置组合中间件，读模型与工具调用周围的处理。</td>
+<td>Profile 选择 Bundle，Cordis 用作用域管理服务和注册。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#compare/tools">工具如何落地</a></td>
+<td>准备工具并执行本机 execute。</td>
+<td>文件工具把动作交给指定 Backend。</td>
+<td>工具执行流水线可以在分派前检查守卫。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#compare/rules">项目规则怎么进入</a></td>
+<td>查找上下文文件，组装进项目提示。</td>
+<td>SDK 可指定 memory 资料路径，由后端读取。</td>
+<td>agent-instructions 插件有自己的文件候选与配置。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#compare/skills">工作方法何时加载</a></td>
+<td>先把技能描述和位置加入索引。</td>
+<td>传入技能来源后装配 SkillsMiddleware。</td>
+<td>skill 工具按名称和作用域从技能服务读取。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#compare/todo">计划是不是必需的</a></td>
+<td>仓库中有可选的 todo 扩展示例。</td>
+<td>0.7 系列按需装入，特定模型配置会预装。</td>
+<td>选用 tool-todo 插件可注册待办工具。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#compare/resume">重启后恢复什么</a></td>
+<td>从会话条目和叶子节点还原对话。</td>
+<td>检查点管理线程状态，Store 可承载跨线程数据。</td>
+<td>定时投递依上次回执查找会话和未决消息。</td>
+</tr>
+<tr>
+<td><a href="../../atlas/#compare/team">什么时候引入协作</a></td>
+<td>subagent 是扩展样例，最小循环无需它。</td>
+<td>SubAgentMiddleware 通过 task 工具暴露委派。</td>
+<td>agent-team 维护团队共享任务板及相关事件。</td>
+</tr>
+</tbody>
+</table>
+<p>先认出同一个职责，再看哪个包实际承担。源码库里出现某项功能，不表示所有配置默认启用。</p>
+<h2>第一套可复用资产</h2>
+<p>下面是本课的教学草稿，未写入任何项目的生效路径。先判断“经常执行的动作、每次都适用的约定、按需读取的方法”分别是什么。</p>
+<h3><a href="../../atlas/#kit/tool">Tool · 执行一次确定的动作</a></h3>
+<p>模型只需传入关键词，宿主提前绑定已授权的文件快照。把执行范围留在宿主手里，工具不替你判断业务因果。</p>
+<p><code>search_source · 接口设计卡</code></p>
+<pre><code class="language-text">工具名  search_source
+用途    在本轮授权文件中做字面检索
+输入    {&quot;keyword&quot;:&quot;setStatus&quot;}
+限制    keyword 为非空字符串，模型不能指定额外目录
+输出    每条包含相对路径、原始行号和对应文本片段
+例子    OrderService.java:87 order.setStatus(PAID)
+未命中  返回“未命中”，说明只检查了已选文件
+取消    收到中止信号后停止后续处理
+验收    关键词相同但授权范围不同，结果只来自各自范围
+</code></pre>
+<p>第 87 行是教学示例。当前实现最多返回 32 条，每行取前 240 个字符。结果达到上限时不能据此断言找全了。</p>
+<h3><a href="../../atlas/#kit/rules">Rules · 约定每次都要遵守的规范</a></h3>
+<p>只写稳定、可核验且有清晰作用域的约定。把可读范围、写入授权和外发限制落实到工具或宿主。</p>
+<p><code>AGENTS.md · 项目片段</code></p>
+<pre><code class="language-markdown">## 本项目的代码定位规范
+
+- 只读分析时不修改文件，不运行会产生写入的命令。
+- 每条已确认结论都附相对路径、原始行号和相关原文。
+- 区分已确认事实、推断和待补证据。
+- 只查过部分文件时，写明范围。未命中不能推断全仓不存在。
+- 需要额外文件或外发数据时，先说明用途并等待授权。
+</code></pre>
+<p>这些是写给模型的项目指令。模型即使忽略它们，文件选择、工具白名单和执行权限仍应有效。</p>
+<h3><a href="../../atlas/#kit/skill">Skill · 复用解决一类问题的方法</a></h3>
+<p>用名称和描述说明何时加载，正文规定步骤、证据与停止条件。换仓库时替换工具映射和项目约定。</p>
+<p><code>.agents/skills/trace-order-status/SKILL.md</code></p>
+<pre><code class="language-markdown">---
+name: trace-order-status
+description: 订单状态为何变化、由谁写入或是否持久化时使用。单查枚举定义时跳过。
+---
+
+# 追查订单状态变更
+
+1. 明确目标状态、触发事件、代码版本和获准范围。
+2. 用可用的只读检索工具定位写入候选，排除测试和样例。
+3. 向上找触发入口、分支条件与重复通知处理。
+4. 向下找持久化调用和失败路径，区分内存赋值与实际提交。
+5. 缺关键证据时列出最小补充范围，停止推断。
+
+输出触发条件、写入位置、落库依据、反例和未决项。
+每条依据注明相对路径与原始行号。
+</code></pre>
+<p>Skill 只组织方法。没有获准的检索或读取能力时，应指出缺少的工具或材料。</p>
+<h2>逐课导读</h2>
+<p><strong>讲课顺序</strong>　每课沿用一个案例。先看用户操作到结果的全程，再沿调用栈定位本课模块，写出最小代码并标明省略项。随后按运行顺序拆解关键点，在用到对象的地方解释谁创建、如何传递、何时释放。最后回到用户看到的结果，改变一个条件检验理解。源码片段紧跟对应步骤，明细表和完整事件放在附录。</p>
+<p>第一课已按此结构整理。下方第 02–24 课保留原有提纲，课号用于定位，课内顺序由小节表示。</p>
+<h3>A　单体内核 · Pi Agent Core + Pi AI</h3>
+<p>先去掉文件系统、持久化、插件和多角色，只保留消息、模型和按需调用的工具。 凭一份运行记录，画出回路并解释停止原因。</p>
+<h4><a href="../../atlas/#learn/01">01 最小闭环</a> · P0</h4>
+<p><strong>点一次发送，Agent 怎么查到第 87 行并把回复送回界面？</strong>　沿订单案例，从客户端入口跟到 Pi 的循环，再从搜索结果跟回会话。</p>
+<ol>
+<li><a href="../../atlas/#learn/01/1">看全程</a>　点一次发送，为什么会问模型两次？</li>
+<li><a href="../../atlas/#learn/01/2">从界面到循环</a>　客户端调用了谁，Agent 从哪里开始运行？</li>
+<li><a href="../../atlas/#learn/01/3">最小循环</a>　拿掉框架细节，循环还要留下哪几行？</li>
+<li><a href="../../atlas/#learn/01/4">请求模型</a>　第一个回合，模型为什么会要求搜索？</li>
+<li><a href="../../atlas/#learn/01/5">分派调用</a>　谁把工具名变成一次本地函数调用？</li>
+<li><a href="../../atlas/#learn/01/6">执行搜索</a>　只给一个关键词，为什么能查到第 87 行？</li>
+<li><a href="../../atlas/#learn/01/7">回填再问</a>　本地查到了，模型怎样才能看见？</li>
+<li><a href="../../atlas/#learn/01/8">停止与回复</a>　循环何时结束，回答怎样回到会话？</li>
+</ol>
+<p><strong>产出</strong>　画出一次发送、两次模型请求和一条会话记录的路径。</p>
+<p><strong>验收</strong>　能指出第一次和第二次请求经过的同一行，并区分进度文字和最终会话记录。</p>
+<p><a href="../loop/">图文讲义</a>　·　<a href="../../atlas/#loop/01/1">附录 · 原始回放与源码断点</a></p>
+<h4><a href="../../atlas/#learn/02">02 状态、消息与上下文</a> · P0</h4>
+<p><strong>整体位置 · 组织消息</strong>　本轮需要哪些历史、项目规则、技能和跨会话资料？</p>
+<p><strong>模型下一轮到底能看见什么？</strong>　先分清一次运行、一次模型回合和一条消息。Agent 维护状态，底层循环收到上下文快照。发给模型前还要转换。</p>
+<ol>
+<li>把用户请求记为消息。模型配置、界面状态与消息分开存放。</li>
+<li>从 AgentState 取 messages 和 tools。工具对象留在执行端，声明可以提供给模型。</li>
+<li>工具结果通过调用编号接回消息序列。下一轮依据这组记录继续。</li>
+</ol>
+<p><strong>案例</strong>　画出 user → assistant(toolCall) → toolResult → assistant(text)。第 87 行第一次出现在工具结果里，早于最终答复。</p>
+<ul>
+<li><a href="../../atlas/#learn/02/1">状态快照</a>　<code>pi-1.10.0/packages/agent/src/agent.ts#L471</code>。复制消息和工具数组。只取本次运行需要的部分，数组元素并没有做深拷贝。</li>
+<li><a href="../../atlas/#learn/02/2">上下文结构</a>　<code>pi-1.10.0/packages/agent/src/types.ts#L518</code>。本版低层 AgentContext 有消息和可选工具。模型配置另由循环配置传入。</li>
+<li><a href="../../atlas/#learn/02/3">回合边界</a>　<code>pi-1.10.0/packages/agent/src/types.ts#L534</code>。一次运行可以有多个 turn。先找到一次回答和它对应的工具结果。</li>
+</ul>
+<p><strong>产出</strong>　一份四条消息的样例与字段归属表。</p>
+<p><strong>验收</strong>　能指出哪两条记录通过 call_1 相连，并解释为什么界面里的“正在搜索”未必进入模型请求。</p>
+<p><a href="../../atlas/#pi/entry/7/code">看上下文快照</a>　·　<a href="../../atlas/#pi/events/7">看消息何时入账</a></p>
+<h4><a href="../../atlas/#learn/03">03 模型通信与流式响应</a> · P0</h4>
+<p><strong>整体位置 · 请求模型</strong>　送出去的请求长什么样，增量如何拼成可处理的响应？</p>
+<p><strong>换模型要改循环吗？流出来的半段参数能执行吗？</strong>　用 Pi AI 的适配器区分应用消息、服务商请求和增量事件。模型调用是闭环中的一步。</p>
+<ol>
+<li>筛选本轮要发送的消息并转换为模型能读的结构。</li>
+<li>适配器序列化工具声明与内容，发出请求。流式增量供界面及时展示。</li>
+<li>收到完整回复后检查状态，再决定是否分派。参数被截断时不能猜剩余部分。</li>
+</ol>
+<p><strong>案例</strong>　模型先返回 setSta，后返回 tus。界面可以显示增量，执行器必须等到完整的工具调用。</p>
+<ul>
+<li><a href="../../atlas/#learn/03/1">请求前转换</a>　<code>pi-1.10.0/packages/agent/src/agent-loop.ts#L404</code>。先应用可选的上下文变换，再转成模型协议能表达的消息。</li>
+<li><a href="../../atlas/#learn/03/2">流式事件</a>　<code>pi-1.10.0/packages/agent/src/agent-loop.ts#L424</code>。增量用于反馈，完整消息由 response.result() 取得。</li>
+<li><a href="../../atlas/#learn/03/3">截断分支</a>　<code>pi-1.10.0/packages/agent/src/agent-loop.ts#L277</code>。本版 Pi 在长度截断时让这批工具调用失败，避免执行残缺的参数。</li>
+</ul>
+<p><strong>产出</strong>　一张请求字段与流式事件对照表。</p>
+<p><strong>验收</strong>　能将“模型接口失败”“增量尚未结束”“模型完成后没有动作”定位到不同分支。</p>
+<p><a href="../../atlas/#pi/ai/5/code">看 Pi AI 通信</a>　·　<a href="../../atlas/#pi/events/4">对照 UI 事件</a></p>
+<h4><a href="../../atlas/#learn/04">04 工具调用与结果回填</a> · P0</h4>
+<p><strong>整体位置 · 执行与回填</strong>　怎样找到工具、限定权限、取得证据，并把结果和原请求配对？</p>
+<p><strong>模型写出一个工具名后，哪一行代码让本机真正动手？</strong>　工具名用来查找实现，调用编号用来匹配结果。模型可能生成未注册的工具名，宿主必须先查表和校验，再决定能否执行。</p>
+<ol>
+<li>将工具对象转成名称、说明和参数结构。保留可执行对象。</li>
+<li>按 name 查找实现。校验参数和执行条件，通过后调用 execute。</li>
+<li>复制原始调用编号到 toolCallId，把结果送回第 01 课的循环。</li>
+</ol>
+<p><strong>案例</strong>　同一轮调用两次 search_source，分别查 setStatus 和 save。即使完成顺序颠倒，仍按 call_1 和 call_2 回填。</p>
+<ul>
+<li><a href="../../atlas/#learn/04/1">声明</a>　<code>pi-1.10.0/packages/ai/src/utils/transcript.ts#L127</code>。工具名、描述和参数结构可以给模型。执行函数还在本机。</li>
+<li><a href="../../atlas/#learn/04/2">按名查找</a>　<code>pi-1.10.0/packages/agent/src/agent-loop.ts#L725</code>。只在当前可用工具表内查找。未知名称直接生成错误结果。</li>
+<li><a href="../../atlas/#learn/04/3">参数与钩子</a>　<code>pi-1.10.0/packages/agent/src/agent-loop.ts#L736</code>。参数通过校验后还会进入可选的执行前钩子。结构合法不等于有权限。</li>
+<li><a href="../../atlas/#learn/04/4">本机执行</a>　<code>pi-1.10.0/packages/agent/src/agent-loop.ts#L835</code>。工具对象的 execute 在宿主进程内被调用，调用编号、已准备的参数和取消信号一起传入。</li>
+<li><a href="../../atlas/#learn/04/5">按编号配对</a>　<code>pi-1.10.0/packages/agent/src/agent-loop.ts#L936</code>。同名工具多次执行时，回填使用原始调用编号。</li>
+</ul>
+<p><strong>产出</strong>　一份工具声明、调用、结果三联样例。</p>
+<p><strong>验收</strong>　能区分找不到工具、参数格式错误和合法查询但没有命中。前两者不应进入检索实现。</p>
+<p><a href="../../atlas/#pi/tool/4/code">从查表跟到 execute</a>　·　<a href="../../atlas/#run/02/7/code">对照本机搜索实现</a></p>
+<h4><a href="../../atlas/#learn/05">05 循环控制与事件</a> · P0</h4>
+<p><strong>整体位置 · 继续或停止</strong>　有新工具结果、未完成事项或审批等待时，控制权交给谁？</p>
+<p><strong>已经显示回答，为什么还可能继续？怎样真正停止？</strong>　用事件观察一轮的开始和结束。继续、取消、失败和业务验收是不同判断。</p>
+<ol>
+<li>订阅消息、工具和回合事件，区分展示进度与控制信号。</li>
+<li>检查工具结果、插话与后续消息，观察内外循环分别何时继续。</li>
+<li>取消要沿信号传给下游。区分中止、错误和自然退出，给真实应用设置请求预算。</li>
+</ol>
+<p><strong>案例</strong>　用户在检索中补充“只看支付成功”。比较它作为插话、结束后的追问和取消指令时，分别在哪一步生效。</p>
+<ul>
+<li><a href="../../atlas/#learn/05/1">订阅事件</a>　<code>pi-1.10.0/packages/agent/src/agent.ts#L276</code>。订阅返回解除监听的函数。展示进度与追踪记录可以从同一事件流获得。</li>
+<li><a href="../../atlas/#learn/05/2">插话</a>　<code>pi-1.10.0/packages/agent/src/agent-loop.ts#L304</code>。模型回合结束时读取待处理插话，影响是否立刻开始下一轮。</li>
+<li><a href="../../atlas/#learn/05/3">后续消息</a>　<code>pi-1.10.0/packages/agent/src/agent-loop.ts#L311</code>。内层准备停止后才检查等待中的追问。还需留意后续的显式继续分支。</li>
+<li><a href="../../atlas/#learn/05/4">异常结束</a>　<code>pi-1.10.0/packages/agent/src/agent-loop.ts#L263</code>。错误和取消分支也会发出结束事件，不能只看 agent_end 判断成功。</li>
+</ul>
+<p><strong>产出</strong>　一张继续、停止、失败、取消的状态表。</p>
+<p><strong>验收</strong>　知道 agent_end 只说明本次运行结束。已经提交的外部写入不会因收到取消信号而自动回滚。</p>
+<p><a href="../../atlas/#pi/stop/3">看继续与停止</a>　·　<a href="../../atlas/#pi/events/1">看事件如何被消费</a></p>
+<h3>B　个人能力 · Pi Coding Agent</h3>
+<p>在同一条循环外接入项目环境。把可执行动作、常驻规范、按需方法和会话记录分开维护。 用一个工具、一份规则和一项技能处理两次不同的查询。</p>
+<h4><a href="../../atlas/#learn/06">06 设计自己的 Tool</a> · P0</h4>
+<p><strong>整体位置 · 执行与回填</strong>　怎样找到工具、限定权限、取得证据，并把结果和原请求配对？</p>
+<p><strong>哪一个日常动作值得做成工具？</strong>　先选一个可重复、能独立验证的动作。第 04 课读的是引擎怎样调用它，这一课由你决定对外提供什么能力。</p>
+<ol>
+<li>写清工具何时使用，明确输入及空结果、错误和截断的含义。</li>
+<li>将文件范围绑定在宿主端，让模型只提交检索关键词。</li>
+<li>把声明与执行方法注册到宿主。用路径、行号、原文支持下一步判断。</li>
+</ol>
+<p><strong>案例</strong>　把“在已经选择的文件中查 setStatus”封装成 search_source。它只做定位，是否属于支付成功路径留给后续分析。</p>
+<ul>
+<li><a href="../../atlas/#learn/06/1">注册入口</a>　<code>pi-1.10.0/packages/coding-agent/src/core/extensions/types.ts#L1745</code>。Pi Coding Agent 提供的扩展 API。在设计卡中先描述参数和行为，再决定是否实现注册。</li>
+<li><a href="../../atlas/#learn/06/2">本机工具实现</a>　<code>src/agent.ts#L88</code>。本例遍历本轮已选文件，用 keyword 匹配并保留原行号。search_source 是 SayHi Code 的工具。</li>
+</ul>
+<p><strong>产出</strong>　一张可复用的只读 Tool 设计卡。</p>
+<p><strong>验收</strong>　换成退款流程，工具实现不变。模型改变关键词不会得到额外的目录访问权。</p>
+<p><a href="../../atlas/#kit/tool">看 Tool 设计卡</a>　·　<a href="../../atlas/#run/02/7/code">看 search_source 的实现</a></p>
+<h4><a href="../../atlas/#learn/07">07 Rules 与强制边界</a> · P0</h4>
+<p><strong>整体位置 · 组织消息</strong>　本轮需要哪些历史、项目规则、技能和跨会话资料？</p>
+<p><strong>哪些规范写给模型看，哪些限制必须由程序执行？</strong>　Rules 是持续生效的项目约定。Pi Coding Agent 能加载 AGENTS.md 等上下文文件。权限与资源隔离还需要执行端保证。</p>
+<ol>
+<li>区分个人约定、项目约定和本轮指令，查清当前目录实际加载了哪些内容。</li>
+<li>将输出规范写成能验收的短句，给规则注明作用域和例外。</li>
+<li>对文件范围、写入和外发另做执行检查。即使模型忽略规则也应被拦住。</li>
+</ol>
+<p><strong>案例</strong>　“结论要带路径和行号”可以写进规则。“只读已选文件”要由宿主限制可用对象和工具实现。</p>
+<ul>
+<li><a href="../../atlas/#learn/07/1">规则文件名</a>　<code>pi-1.10.0/packages/coding-agent/src/core/resource-loader.ts#L215</code>。按候选名查找上下文文件，读取顺序由当前宿主实现决定。</li>
+<li><a href="../../atlas/#learn/07/2">加载规则</a>　<code>pi-1.10.0/packages/coding-agent/src/core/resource-loader.ts#L262</code>。查看目录上下文的读取入口。教材中的 Rules 指项目规范，不要求专用的 rules 文件格式。</li>
+<li><a href="../../atlas/#learn/07/3">常驻上下文</a>　<code>pi-1.10.0/packages/coding-agent/src/core/system-prompt.ts#L191</code>。项目文件内容可组装进系统上下文，会占用输入预算。</li>
+<li><a href="../../atlas/#learn/07/4">执行检查</a>　<code>pi-1.10.0/packages/coding-agent/src/core/extensions/types.ts#L1505</code>。扩展可以返回阻止执行的决定。这个接口要配合实际校验逻辑才会生效。</li>
+</ul>
+<p><strong>产出</strong>　一份项目规则草稿与对应的执行检查表。</p>
+<p><strong>验收</strong>　规则文件被遗漏时，未授权写入仍会被拒绝。能指明这项保证来自哪处代码。</p>
+<p><a href="../../atlas/#kit/rules">看 Rules 样例</a>　·　<a href="../../atlas/#learn/17">延伸到执行隔离</a></p>
+<h4><a href="../../atlas/#learn/08">08 把工作方法写成 Skill</a> · P0</h4>
+<p><strong>整体位置 · 组织消息</strong>　本轮需要哪些历史、项目规则、技能和跨会话资料？</p>
+<p><strong>怎样让 Agent 只在需要时读你的排查方法？</strong>　Skill 描述一类任务的做法。先让模型看见名称、用途和位置，命中时再读正文。方法依赖工具，不能自行扩大权限。</p>
+<ol>
+<li>从成功案例提取触发条件、排除条件和必要输入。</li>
+<li>把步骤写成可复用的 SKILL.md，让每一步都有证据和停止条件。</li>
+<li>在另一个订单问题中复用。只查字段定义时，避免加载整套排查流程。</li>
+</ol>
+<p><strong>案例</strong>　trace-order-status 先找状态写入，再核对上游触发、持久化和异常路径。缺少支付回调文件时标出证据缺口。</p>
+<ul>
+<li><a href="../../atlas/#learn/08/1">技能索引</a>　<code>pi-1.10.0/packages/coding-agent/src/core/skills.ts#L386</code>。选择阶段先展示名称、用途与位置，技能全文按需读取。</li>
+<li><a href="../../atlas/#learn/08/2">进入提示</a>　<code>pi-1.10.0/packages/coding-agent/src/core/system-prompt.ts#L198</code>。观察技能索引和项目规则在不同提示段组装。</li>
+<li><a href="../../atlas/#learn/08/3">换到 Deep Agents</a>　<code>deepagents/libs/deepagents/deepagents/graph.py#L1015</code>。装配入口根据配置决定是否加入技能中间件。配置了能力不代表本轮一定会读取全文。</li>
+</ul>
+<p><strong>产出</strong>　一个带适用范围和反例的 SKILL.md 草稿。</p>
+<p><strong>验收</strong>　同一个只读工具可以服务多个 Skill。单独加载 Skill 不会让不存在的搜索工具出现。</p>
+<p><a href="../../atlas/#kit/skill">看 Skill 草稿</a>　·　<a href="../../atlas/#run/03/1/code">对照原来的扩展案例</a></p>
+<h4><a href="../../atlas/#learn/09">09 会话、历史与分支</a> · P0</h4>
+<p><strong>整体位置 · 组织消息</strong>　本轮需要哪些历史、项目规则、技能和跨会话资料？</p>
+<p><strong>关闭再打开，为什么可以沿着原来的问题继续？</strong>　持久化的会话记录保留历史。下一次使用的上下文由选中的分支恢复，不能把所有记录一并拼进去。</p>
+<ol>
+<li>区分保存的条目、父子关系和当前叶子节点。</li>
+<li>从一个共同问题分出支付成功、主动取消两条路径。</li>
+<li>切换叶子节点，重新构造该路径的模型消息和必要设置。</li>
+</ol>
+<p><strong>案例</strong>　同一订单的取消分支命中 cancelOrder。回到支付分支后，不能把这一结果当成支付成功的依据。</p>
+<ul>
+<li><a href="../../atlas/#learn/09/1">记录消息</a>　<code>pi-1.10.0/packages/coding-agent/src/core/session-manager.ts#L1243</code>。看一条消息如何进入会话条目，再查对应的分支。</li>
+<li><a href="../../atlas/#learn/09/2">恢复当前分支</a>　<code>pi-1.10.0/packages/coding-agent/src/core/session-manager.ts#L584</code>。同样一批历史条目，在不同的叶子节点下会投影出不同的对话。</li>
+<li><a href="../../atlas/#learn/09/3">检查点与存储</a>　<code>deepagents/libs/deepagents/deepagents/graph.py#L1079</code>。checkpointer 与 store 是两个入口。前者关注同一线程的执行状态，后者可支持跨线程资料。</li>
+</ul>
+<p><strong>产出</strong>　一张会话树与两份分支上下文。</p>
+<p><strong>验收</strong>　能说明“恢复对话内容”和“重启后继续执行未完成写入”分别需要什么状态。</p>
+<p><a href="../../atlas/#pi/session/2">看会话与记忆的区别</a>　·　<a href="../../atlas/#learn/20">区分任务恢复</a></p>
+<h4><a href="../../atlas/#learn/10">10 上下文预算与压缩</a> · P0</h4>
+<p><strong>整体位置 · 组织消息</strong>　本轮需要哪些历史、项目规则、技能和跨会话资料？</p>
+<p><strong>一万行搜索结果怎样放进下一轮？</strong>　上下文是每次请求选出来的工作材料。历史可保存得更长，但模型窗口、输出预留和证据质量都有上限。</p>
+<ol>
+<li>分别估算常驻说明、工具、历史、当前问题和工具结果的占用。</li>
+<li>先筛选、截取长输出，保留来源与调用配对。再决定是否压缩旧历史。</li>
+<li>核对摘要中保留的约束、未决项和证据位置，给回复预留空间。</li>
+</ol>
+<p><strong>案例</strong>　教学窗口为 8,000 Token，预留 2,000。若输入估计 6,500，至少需要减少 500，实际还要给估算误差留余地。</p>
+<ul>
+<li><a href="../../atlas/#learn/10/1">触发阈值</a>　<code>pi-1.10.0/packages/coding-agent/src/core/compaction/compaction.ts#L269</code>。看比较符号和输出预留。达到阈值与超过阈值不同，还要看压缩是否开启。</li>
+<li><a href="../../atlas/#learn/10/2">选择保留段</a>　<code>pi-1.10.0/packages/coding-agent/src/core/compaction/compaction.ts#L887</code>。压缩依据当前分支投影寻找保留区间。这里决定截点，摘要生成在后续阶段。</li>
+<li><a href="../../atlas/#learn/10/3">大结果处理</a>　<code>deepagents/libs/deepagents/deepagents/middleware/filesystem.py#L4026</code>。当阈值和工具类型符合条件时，中间件才接管大结果。这里与整段会话的压缩不同。</li>
+</ul>
+<p><strong>产出</strong>　一份输入预算表和一份可回查的摘要。</p>
+<p><strong>验收</strong>　既能说出删减了什么，也能解释为什么一次工具调用不能只留下一个没有来源的结果。</p>
+<p><a href="../../atlas/#pi/session/3/code">看压缩阈值</a>　·　<a href="../../atlas/#run/05/5">对照本机工具摘录</a></p>
+<h3>C　单体长任务 · Deep Agents</h3>
+<p>沿着已有的循环看中间件如何组合文件、计划、检查点和长期存储。先让单个 Agent 做完整。 能解释大结果、待办、检查点和跨会话事实各自的生命周期。</p>
+<h4><a href="../../atlas/#learn/11">11 用中间件组合能力</a> · P1</h4>
+<p><strong>整体位置 · 完整回路</strong>　谁把模型、消息和工具连起来？先在 Pi 看循环，再看中间件和插件怎样接入。</p>
+<p><strong>已经有循环，怎样加能力又不把所有逻辑写进循环里？</strong>　先读 Deep Agents 的组装入口。它把模型、工具和多种中间件交给底层 agent 构建器。把每个中间件放回前面学过的请求和工具调用阶段。</p>
+<ol>
+<li>找到 create_deep_agent 最后交给 create_agent 的参数。</li>
+<li>逆向追踪一次模型请求。区分基础能力、由配置开启的能力和用户注入的中间件。</li>
+<li>对照 Pi 的工具钩子和 TypeScript 的 createDeepAgent，比较在请求前后能改变什么。</li>
+</ol>
+<p><strong>案例</strong>　只为已有搜索增加大结果处理。先找包围工具返回值的逻辑，不修改模型协议，也不先建一个子团队。</p>
+<ul>
+<li><a href="../../atlas/#learn/11/1">组装入口</a>　<code>deepagents/libs/deepagents/deepagents/graph.py#L1076</code>。从 create_deep_agent 的返回点逆着读。先辨认 model、tools、middleware 和存储，再追单个能力。</li>
+<li><a href="../../atlas/#learn/11/2">中间件栈</a>　<code>deepagents/libs/deepagents/deepagents/graph.py#L993</code>。看摘要和工具调用修补组件怎样被加入栈中。职责由多个组件分担。</li>
+<li><a href="../../atlas/#learn/11/3">TypeScript 对照</a>　<code>deepagentsjs/libs/deepagents/src/agent.ts#L582</code>。在 JS 版找到同样的组装位置。语言可以换，参数和默认行为仍以各自版本为准。</li>
+<li><a href="../../atlas/#learn/11/4">参数与钩子</a>　<code>pi-1.10.0/packages/agent/src/agent-loop.ts#L736</code>。参数通过校验后还会进入可选的执行前钩子。结构合法不等于有权限。</li>
+</ul>
+<p><strong>产出</strong>　一张中间件插入位置图。</p>
+<p><strong>验收</strong>　能够说出一项能力在哪个阶段读取和修改哪些数据。移除它后，原来的基本问答应该仍可解释。</p>
+<p><a href="../../atlas/#compare/compose">横向看三种装配方式</a></p>
+<h4><a href="../../atlas/#learn/12">12 文件工作区与证据检索</a> · P1</h4>
+<p><strong>整体位置 · 执行与回填</strong>　怎样找到工具、限定权限、取得证据，并把结果和原请求配对？</p>
+<p><strong>大段结果放在哪里，下一轮如何少读也能查准？</strong>　文件工具统一暴露操作，Backend 决定数据实际落点。把原始材料留在工作区，在上下文里保留短摘录和引用。</p>
+<ol>
+<li>分清会话内文件、持久文件和真实项目目录。按路径选择后端。</li>
+<li>比较按关键词检索、按行读取和按符号索引定位。按需要取回原文。</li>
+<li>对过大的工具结果做外置或摘录，保存文件版本、位置和检索条件。</li>
+</ol>
+<p><strong>案例</strong>　搜索 setStatus 命中 300 处。先缩到支付回调的候选文件，再取上下文。仓库变化后，原行号需要重查。</p>
+<ul>
+<li><a href="../../atlas/#learn/12/1">文件工具的后端</a>　<code>deepagents/libs/deepagents/deepagents/graph.py#L971</code>。读文件的工具和文件放在哪里是两件事。权限配置也会传到中间件。</li>
+<li><a href="../../atlas/#learn/12/2">路径路由</a>　<code>deepagents/libs/deepagents/deepagents/backends/composite.py#L286</code>。给定路径先选中一个后端，再把适配后的键传给它。</li>
+<li><a href="../../atlas/#learn/12/3">大结果处理</a>　<code>deepagents/libs/deepagents/deepagents/middleware/filesystem.py#L4026</code>。当阈值和工具类型符合条件时，中间件才接管大结果。这里与整段会话的压缩不同。</li>
+</ul>
+<p><strong>产出</strong>　一份工作区路径表和可回查的证据清单。</p>
+<p><strong>验收</strong>　能指出一次 read_file 最终读哪个后端。能说明关键词命中为何不能证明业务因果。</p>
+<p><a href="../../atlas/#next/20">查看仓库索引设计案例</a>　·　<a href="../../atlas/#learn/10">回看窗口预算</a></p>
+<h4><a href="../../atlas/#learn/13">13 计划、待办与人工中断</a> · P1</h4>
+<p><strong>整体位置 · 继续或停止</strong>　有新工具结果、未完成事项或审批等待时，控制权交给谁？</p>
+<p><strong>如何把“定位到了”与“已经完成”分开？</strong>　长任务需要可核对的进度。Todo 记录目标和状态，检查点保存可恢复的执行状态。审批决定能否继续指定动作。</p>
+<ol>
+<li>将需求拆成定位、给出候选、核验证据三个有交付物的步骤。</li>
+<li>需要时启用 TodoListMiddleware。把阻塞原因与重新规划条件写清楚。</li>
+<li>在高影响工具前配置中断。结合检查点和同一线程标识，从审批决定处恢复。</li>
+</ol>
+<p><strong>案例</strong>　只找到支付成功的 setStatus，还没检查保存失败的分支。定位可以完成，整体核对仍保持进行中。</p>
+<ul>
+<li><a href="../../atlas/#learn/13/1">待办是一项配置</a>　<code>deepagents/libs/deepagents/deepagents/profiles/harness/_openai_codex.py#L77</code>。该模型配置明确装入 TodoListMiddleware。不能据此认定所有 Deep Agents 都默认带有待办。</li>
+<li><a href="../../atlas/#learn/13/2">Todo 示例</a>　<code>pi-1.10.0/packages/coding-agent/examples/extensions/todo.ts#L137</code>。路径位于 examples/extensions，这个示例在扩展中注册工具，不是低层循环必需能力。</li>
+<li><a href="../../atlas/#learn/13/3">Todo 插件</a>　<code>deepseek-harness/packages/todo/tool-todo/src/index.ts#L174</code>。这里将更新待办作为工具注册。本例说明组件入口，不保证所有 profile 都已挂载它。</li>
+<li><a href="../../atlas/#learn/13/4">人工中断</a>　<code>deepagents/libs/deepagents/deepagents/graph.py#L1032</code>。配置要求人工介入后才装入对应中间件。能否跨进程恢复还取决于检查点后端等条件。</li>
+<li><a href="../../atlas/#learn/13/5">检查点与存储</a>　<code>deepagents/libs/deepagents/deepagents/graph.py#L1079</code>。checkpointer 与 store 是两个入口。前者关注同一线程的执行状态，后者可支持跨线程资料。</li>
+</ul>
+<p><strong>产出</strong>　一份带完成条件、阻塞原因和审批点的任务表。</p>
+<p><strong>验收</strong>　拒绝写入后，计划不能标成已写。能解释断点恢复依赖哪些记录，不能把 TODO 当执行凭证。</p>
+<p><a href="../../atlas/#run/07/3">看任务状态实战</a>　·　<a href="../../atlas/#run/08/6">看人工审批</a></p>
+<h4><a href="../../atlas/#learn/14">14 跨会话知识与长期记忆</a> · P1</h4>
+<p><strong>整体位置 · 组织消息</strong>　本轮需要哪些历史、项目规则、技能和跨会话资料？</p>
+<p><strong>哪些信息值得让下一个会话继承？</strong>　将当前线程的进度、团队维护的规则和跨会话事实分开。MemoryMiddleware 可读取指定资料，持久后端负责存取。是否提升为长期事实由额外策略决定。</p>
+<ol>
+<li>给记忆候选附上项目、来源、版本、适用范围和确认状态。</li>
+<li>去重时保留来源。冲突先并列待核实，避免覆盖已经核准的规则。</li>
+<li>按命名空间与当前任务检索，只把必要片段放入请求。</li>
+</ol>
+<p><strong>案例</strong>　“本项目金额用分”可以是确认后的项目规则。“这次查询命中第 87 行”与源码版本绑定，不能成为永久业务事实。</p>
+<ul>
+<li><a href="../../atlas/#learn/14/1">加载记忆源</a>　<code>deepagents/libs/deepagents/deepagents/graph.py#L1021</code>。显式传入记忆源后才在这里装配。注意这里没有自动提取与冲突裁决。</li>
+<li><a href="../../atlas/#learn/14/2">跨线程作用域</a>　<code>deepagents/libs/deepagents/deepagents/backends/store.py#L117</code>。持久化能力取决于 Store 的具体实现。用命名空间区别哪些会话共享资料。</li>
+<li><a href="../../atlas/#learn/14/3">本地检索例子</a>　<code>src/memory.ts#L129</code>。这里只展示当前项目按词项匹配的逻辑，不把它当作三个框架统一采用的算法。</li>
+</ul>
+<p><strong>产出</strong>　一份知识、规则、会话状态、记忆候选的分类表。</p>
+<p><strong>验收</strong>　在另一个项目提出同样问题时能阻止串用。知道存储后端本身不会自动识别冲突。</p>
+<p><a href="../../atlas/#run/06/3">对照记忆冲突处理</a>　·　<a href="../../atlas/#learn/09">回看会话分支</a></p>
+<h3>D　插件与执行边界 · DeepSeek Harness</h3>
+<p>从一个精简配置出发，沿插件注册追到 MCP 与执行前检查。能力的装配方式和授权方式分开读。 画出工具来自哪里、在哪一步被允许或拒绝，以及卸载后什么应消失。</p>
+<h4><a href="../../atlas/#learn/15">15 从精简配置读插件架构</a> · P1</h4>
+<p><strong>整体位置 · 完整回路</strong>　谁把模型、消息和工具连起来？先在 Pi 看循环，再看中间件和插件怎样接入。</p>
+<p><strong>让循环、工具、存储都可替换，运行时到底怎样装配？</strong>　DeepSeek Harness 用 Cordis 组织服务、事件与生命周期。先读 sdk-minimal 实际装入了什么，再与其他配置比较。</p>
+<ol>
+<li>从 profile 找到要叠加的 bundle，在配置中圈出工具、模型、会话和 agent-loop。</li>
+<li>追踪插件注册的服务和事件监听，使一次搜索从循环进入工具执行器。</li>
+<li>标出作用域、依赖和释放点。卸载要撤销注册，已提交的外部操作需另行处理。</li>
+</ol>
+<p><strong>案例</strong>　把第 06 课的工具想成一个可加载的插件。插件负责注册和释放，查询逻辑仍能独立存在。</p>
+<ul>
+<li><a href="../../atlas/#learn/15/1">精简配置</a>　<code>deepseek-harness/packages/bundle/sdk-minimal/cordis.patch.yml#L143</code>。在 sdk-minimal 的声明中找到 agent-loop。它仍依赖其他服务，最小配置也有多项插件。</li>
+<li><a href="../../atlas/#learn/15/2">工厂注册</a>　<code>deepseek-harness/packages/core/agent-loop/src/index.ts#L220</code>。循环服务在生命周期内注册工厂。Cordis effect 将注册与作用域绑定。</li>
+<li><a href="../../atlas/#learn/15/3">循环交给工具服务</a>　<code>deepseek-harness/packages/core/agent-loop/src/agent.ts#L572</code>。先过滤工具调用，再交给工具服务。对照 Pi 的内层循环，找相同职责和不同接口。</li>
+<li><a href="../../atlas/#learn/15/4">循环条件</a>　<code>pi-1.10.0/packages/agent/src/agent-loop.ts#L192</code>。看内层 while。工具批次需要继续或还有待处理消息，都会进入下一回合。</li>
+</ul>
+<p><strong>产出</strong>　一张 profile → bundle → 插件 → 服务的装配图。</p>
+<p><strong>验收</strong>　能找到循环插件的挂载位置，解释服务注册、工具执行和卸载分别由谁负责。</p>
+<p><a href="../../atlas/#compare/loop">把 dsh 的循环放回 Pi 的图</a></p>
+<h4><a href="../../atlas/#learn/16">16 MCP 与外部工具</a> · P1</h4>
+<p><strong>整体位置 · 执行与回填</strong>　怎样找到工具、限定权限、取得证据，并把结果和原请求配对？</p>
+<p><strong>本机已经能执行搜索，何时值得接一台外部服务？</strong>　当能力由独立进程维护或多个客户端需要共享时，MCP 提供发现和调用的协议。模型侧仍然面对工具声明。</p>
+<ol>
+<li>先判断本地方法是否足够，再限定外部服务、凭据和允许传出的字段。</li>
+<li>沿 listTools 看声明如何进入宿主，再跟到 callTool。区分本地调用编号与传输请求。</li>
+<li>将结果转回统一的工具结果。分别处理无命中、无权限、超时和协议错误。</li>
+</ol>
+<p><strong>案例</strong>　本地文件检索继续用原工具。跨仓库的符号查询可另接只读服务，只发送获准的符号和仓库标识。</p>
+<ul>
+<li><a href="../../atlas/#learn/16/1">发现外部工具</a>　<code>deepseek-harness/packages/mcp/mcp-client/src/tools.ts#L205</code>。此处取得服务端声明。读取工具目录与真正调用服务分属不同阶段。</li>
+<li><a href="../../atlas/#learn/16/2">发起调用</a>　<code>deepseek-harness/packages/mcp/mcp-client/src/tools.ts#L236</code>。模型请求已落到 MCP 客户端。传往远端的工具名、参数和授权范围应当能说明白。</li>
+<li><a href="../../atlas/#learn/16/3">外部工具适配</a>　<code>pi-1.10.0/packages/coding-agent/src/extensions/mcp/tools.ts#L151</code>。是这个版本的 Coding Agent 扩展用客户端发起调用，底层 Agent Loop 接口仍面对工具。</li>
+</ul>
+<p><strong>产出</strong>　一份本地工具与 MCP 服务的选择表及参数映射。</p>
+<p><strong>验收</strong>　服务离线时能明确返回不可用。不会把远端故障写成仓库里没有相关代码。</p>
+<p><a href="../../atlas/#run/03/3/code">对照原项目的 MCP 案例</a>　·　<a href="../../atlas/#next/22">看外部接入提案</a></p>
+<h4><a href="../../atlas/#learn/17">17 审批、隔离与可回退变更</a> · P0</h4>
+<p><strong>整体位置 · 执行与回填</strong>　怎样找到工具、限定权限、取得证据，并把结果和原请求配对？</p>
+<p><strong>模型想改文件，谁有权批准？批准后文件变了怎么办？</strong>　把意图、政策判断、人工批准、执行环境与结果核对分开。几个框架能提供不同的接入位置，工程仍要明确实际约束。</p>
+<ol>
+<li>按读、写、执行与外发区分动作，明确资源和版本边界。</li>
+<li>在工具执行前核对授权与拒绝条件。需要隔离时让运行环境限制可达资源。</li>
+<li>写入前再比当前基线。过期就停止并重新审阅，只对本次变更设计回退。</li>
+</ol>
+<p><strong>案例</strong>　审批时订单文件为 v1，同事随后改到 v2。旧候选不能直接覆盖 v2，回退也必须保留同事的增量。</p>
+<ul>
+<li><a href="../../atlas/#learn/17/1">执行前策略</a>　<code>deepseek-harness/packages/core/tools/src/pipeline.ts#L315</code>。前置策略先收集决定，需要审批时再解析审批结果。</li>
+<li><a href="../../atlas/#learn/17/2">执行前拦截</a>　<code>deepseek-harness/packages/core/tools/src/pipeline.ts#L328</code>。前置允许后仍会检查守卫，拒绝时在实际工具方法之前返回。</li>
+<li><a href="../../atlas/#learn/17/3">人工中断</a>　<code>deepagents/libs/deepagents/deepagents/graph.py#L1032</code>。配置要求人工介入后才装入对应中间件。能否跨进程恢复还取决于检查点后端等条件。</li>
+<li><a href="../../atlas/#learn/17/4">变更前核对</a>　<code>src/changes.ts#L120</code>。原文件或候选已变化就让旧候选失效，必须重新审阅。</li>
+</ul>
+<p><strong>产出</strong>　一张权限决策表与过期候选处理流程。</p>
+<p><strong>验收</strong>　分别指出哪里可以阻止分派、哪里约束已启动的代码，以及哪里拦住基线过期的写入。</p>
+<p><a href="../../atlas/#next/17">看工具授权提案</a>　·　<a href="../../atlas/#next/18">看隔离与回退提案</a></p>
+<h3>E　验收与运行时 · 跨框架 · Agent Runtime</h3>
+<p>先定义可核对的结果，再记录调用、处理重启、调度和接管。先把单机学扎实，双机按需。 给一张卡住的工单，能根据证据判断完成、重试、等待核对或交给另一台机器。</p>
+<h4><a href="../../atlas/#learn/18">18 结果验收与回归评估</a> · P0</h4>
+<p><strong>整体位置 · 追踪与验收</strong>　贯穿一次运行记录证据，结束后判断结果和成本是否达标。</p>
+<p><strong>模型说完成了，有什么独立证据？</strong>　模型输出、工具结果和业务验收是三个信号。先把验收标准写清楚，再考虑让另一个模型提供反例。</p>
+<ol>
+<li>把需求改写成可判定的要求和至少一个反例。</li>
+<li>核对引用、实际变更及可用的编译或业务证据。没有证据的项标为待核。</li>
+<li>固定脱敏样本与预期，记录模型、工具和规则版本，比较变更前后的错误类型。</li>
+</ol>
+<p><strong>案例</strong>　模型都说“找到状态写入”。若命中的是测试数据或取消订单的代码，就没有证明支付成功路径。</p>
+<ul>
+<li><a href="../../atlas/#learn/18/1">证据校验</a>　<code>src/evaluation.ts#L200</code>。验证引用出自对应文件的真实增删行。命中原文仍不足以证明业务语义正确。</li>
+<li><a href="../../atlas/#learn/18/2">变更前核对</a>　<code>src/changes.ts#L120</code>。原文件或候选已变化就让旧候选失效，必须重新审阅。</li>
+</ul>
+<p><strong>产出</strong>　一份带正例、反例和缺证状态的验收表。</p>
+<p><strong>验收</strong>　即使两个 Reviewer 都同意，也能用一条独立事实否决错误结论。能讲清当前代码只检查了哪些证据。</p>
+<p><a href="../../atlas/#run/08/4/code">看报告引用核对</a>　·　<a href="../../atlas/#next/19">看回归评估设计</a></p>
+<h4><a href="../../atlas/#learn/19">19 运行追踪、成本与模型选择</a> · P0</h4>
+<p><strong>整体位置 · 追踪与验收</strong>　贯穿一次运行记录证据，结束后判断结果和成本是否达标。</p>
+<p><strong>任务变慢、变贵或中断了，怎么还原发生过什么？</strong>　先记录可关联的事实，再做预算和路由。模型输出的事后说明不能替代真实事件。</p>
+<ol>
+<li>区分任务、执行代次、模型回合、工具调用，保存各自标识与因果关系。</li>
+<li>记录耗时、用量和结果类别。原始正文、密钥和敏感参数避免进入追踪记录。</li>
+<li>请求前按预算和授权选择模型，完成后核对实际用量。重试与切换分别记账。</li>
+</ol>
+<p><strong>案例</strong>　J42 重试一次，模型请求多了一次。核对请求编号、缓存计量和工具回执，判断是否发生了额外的业务操作。</p>
+<ul>
+<li><a href="../../atlas/#learn/19/1">订阅事件</a>　<code>pi-1.10.0/packages/agent/src/agent.ts#L276</code>。订阅返回解除监听的函数。展示进度与追踪记录可以从同一事件流获得。</li>
+<li><a href="../../atlas/#learn/19/2">记录模型选择</a>　<code>deepseek-harness/packages/session/session-telemetry/src/coordinator.ts#L185</code>。从请求头提取模型及推理配置。一次请求可以和任务身份、会话事件共同定位。</li>
+<li><a href="../../atlas/#learn/19/3">计量口径</a>　<code>deepseek-harness/packages/llm/token-meter/src/index.ts#L56</code>。不同用量字段需要按服务商口径去重。Token 统计和最终账单分开核对。</li>
+</ul>
+<p><strong>产出</strong>　一条脱敏事件时间线和一份请求预算表。</p>
+<p><strong>验收</strong>　能从记录区分一次提问、多次模型请求和多次工具动作。服务商没返回用量时标未知，不能填零。</p>
+<p><a href="../../atlas/#next/14">看 J42 回放设计</a>　·　<a href="../../atlas/#next/21">看模型路由提案</a></p>
+<h4><a href="../../atlas/#learn/20">20 单机 Runtime 与失败恢复</a> · P0</h4>
+<p><strong>整体位置 · 跨运行管理</strong>　同一个任务需要多次执行、换机器或换角色时，谁保存进度、分配和接管？</p>
+<p><strong>桌面关掉以后谁接着做？进程崩溃后哪一步可以重试？</strong>　Agent Loop 决定单次运行内的下一步。Runtime 维护跨运行的任务、执行者、持久化记录与恢复策略。</p>
+<ol>
+<li>把一次任务保存为队列记录，由独立 Worker 领取并记录当前阶段。</li>
+<li>在副作用前保存意图和稳定业务标识。动作返回后保存回执和进度。</li>
+<li>重启先核对上次阶段。未发出的任务可按条件重排，已发但无回执的任务先对账。</li>
+</ol>
+<p><strong>案例</strong>　J42 的请求已经发出，Worker 还没写回结果就退出。SayHi Code 会把相关阶段标成 uncertain。通用幂等回执是下一步设计目标。</p>
+<ul>
+<li><a href="../../atlas/#learn/20/1">重启后分流</a>　<code>src/runtime-queue.ts#L174</code>。已预留外发的阶段先标记不确定。其他阶段再根据尝试次数和草稿决定下一步。</li>
+<li><a href="../../atlas/#learn/20/2">发出前预留</a>　<code>src/runtime-queue.ts#L225</code>。这笔记录是发送意图，不是对方已完成操作的回执。</li>
+<li><a href="../../atlas/#learn/20/3">对照投递恢复</a>　<code>deepseek-harness/packages/schedule/schedule/src/runtime.ts#L344</code>。这里恢复的是定时投递对应的会话。它没有为任意外部业务写操作提供幂等保证。</li>
+</ul>
+<p><strong>产出</strong>　一张持久任务状态机和一份按阶段恢复表。</p>
+<p><strong>验收</strong>　能解释“会话可恢复”为什么不表示“外部操作可重做”。给出一项允许重试和一项必须暂停的动作。</p>
+<p><a href="../../atlas/#run/12/8">推演进程中断</a>　·　<a href="../../atlas/#next/15">看工具幂等设计</a>　·　<a href="../../atlas/#pi/runtime/1">对照 Pi 的调度入口</a></p>
+<h4><a href="../../atlas/#learn/21">21 事件、调度与取消</a> · P1</h4>
+<p><strong>整体位置 · 跨运行管理</strong>　同一个任务需要多次执行、换机器或换角色时，谁保存进度、分配和接管？</p>
+<p><strong>人没有发消息，什么事件值得唤醒 Agent？</strong>　把发现任务、投递任务和执行任务分开。定时器唤醒一次检查，只有符合条件的工作才进入队列。</p>
+<ol>
+<li>订阅事件或定时扫描，建立基线，按对象和版本去重。</li>
+<li>核对到期、授权、预算和并发容量，优先处理可执行的任务。</li>
+<li>停止新领取，向运行中的操作传播取消。已产生的结果单独核对，保留可恢复记录。</li>
+</ol>
+<p><strong>案例</strong>　同一条订单待办触发三次文件通知。目标是只创建一张工单，审批等待期间不重复发模型请求。</p>
+<ul>
+<li><a href="../../atlas/#learn/21/1">定时选取</a>　<code>deepseek-harness/packages/schedule/schedule/src/runtime.ts#L238</code>。先筛选活跃、到期且不在执行中的任务，再决定怎样投递。</li>
+<li><a href="../../atlas/#learn/21/2">本机去重</a>　<code>src/project-events.ts#L21</code>。这个判断只去重当前解析范围内相同的待办标题，跨进程去重需要持久记录。</li>
+<li><a href="../../atlas/#learn/21/3">传播取消</a>　<code>pi-1.10.0/packages/agent/src/agent.ts#L351</code>。宿主请求取消，下游仍需主动响应 AbortSignal。</li>
+<li><a href="../../atlas/#learn/21/4">调度器查重</a>　<code>pi-1.10.0/packages/durable/src/harness/scheduler.ts#L2110</code>。Pi 的 durable 包另有调度逻辑。理解低层 agent 包时不用同时装入这个包。</li>
+</ul>
+<p><strong>产出</strong>　一张事件订阅表和一份并发、取消策略。</p>
+<p><strong>验收</strong>　能解释“没有工作”“等待审批”“执行中取消”和“任务已经产生副作用”如何区分。</p>
+<p><a href="../../atlas/#run/11/3">观察文件事件去重</a>　·　<a href="../../atlas/#next/16">看并发调度提案</a></p>
+<h4><a href="../../atlas/#learn/22">22 分布式 Runtime 与接管</a> · P2</h4>
+<p><strong>整体位置 · 跨运行管理</strong>　同一个任务需要多次执行、换机器或换角色时，谁保存进度、分配和接管？</p>
+<p><strong>Pro 掉线后 Air 能接管吗？旧结果会不会覆盖新结果？</strong>　多个 Worker 可以处理同一种单体任务。共享队列需要判断谁仍有提交权，任务是否可以安全再执行还得看副作用。</p>
+<ol>
+<li>先标出队列所在机器、持久存储和 Worker，区分队列故障与执行节点故障。</li>
+<li>原子领取任务，保存租约、持有者和代次。续租中断时停止继续提交。</li>
+<li>到期后只回收允许重做的阶段。拒绝旧代次回执，另核对外部操作是否重复。</li>
+</ol>
+<p><strong>案例</strong>　Air 承载队列、Pro 执行。Pro 离线时，在线队列可安排符合条件的接替者。Air 整机离线时，共享队列不可用。</p>
+<ul>
+<li><a href="../../atlas/#learn/22/1">核验提交权</a>　<code>src/cluster-queue.ts#L265</code>。队列同时检查持有人、会话、代次、到期时间和状态。过期结果不能覆盖后继结果。</li>
+<li><a href="../../atlas/#learn/22/2">工作端续租</a>　<code>src/cluster-worker.ts#L39</code>。续租失败或耗时过长时，Worker 主动发出停止信号。队列端还要再次核对提交权。</li>
+</ul>
+<p><strong>产出</strong>　一张部署图和一张故障时序表。</p>
+<p><strong>验收</strong>　能指出拒绝旧提交的条件，并解释为什么它不能保证外部服务只执行一次。</p>
+<p><a href="../../atlas/#run/13/9/code">看旧回执为何被拒</a>　·　<a href="../../cluster/">看双机架构图</a></p>
+<h3>F　协作与平台 · 按规模选学</h3>
+<p>只有独立上下文、并行收益或责任隔离值得额外成本时，再加子任务和常驻身份。 给出一份分工与回收协议，并能说明何时退回单体。</p>
+<h4><a href="../../atlas/#learn/23">23 子任务、编排与独立复核</a> · P2</h4>
+<p><strong>整体位置 · 跨运行管理</strong>　同一个任务需要多次执行、换机器或换角色时，谁保存进度、分配和接管？</p>
+<p><strong>什么时候一个 Agent 不够用？</strong>　有独立上下文、明确交付或并行收益时才委派。多台机器解决执行容量，多个 Agent 解决工作如何分工。</p>
+<ol>
+<li>拆成有输入、依赖、权限、预算和验收标准的子任务。先估算串行和并行的净收益。</li>
+<li>主 Agent 保留目标和集成责任。子 Agent 提交证据与产物版本，避免同时写同一处。</li>
+<li>规则或接口变化后按依赖撤销受影响的结论。用独立事实复核，不按赞成票验收。</li>
+</ol>
+<p><strong>案例</strong>　一个角色查支付回调，一个查订单落库。若接口字段变化，只重查受影响的结论与关联验收项。</p>
+<ul>
+<li><a href="../../atlas/#learn/23/1">委派入口</a>　<code>deepagents/libs/deepagents/deepagents/middleware/subagents.py#L1027</code>。主 Agent 看到的是 task 工具。子任务执行和上下文隔离由它后面的逻辑负责。</li>
+<li><a href="../../atlas/#learn/23/2">子任务扩展示例</a>　<code>pi-1.10.0/packages/coding-agent/examples/extensions/subagent/index.ts#L618</code>。Pi 仓库给出了扩展示例，不能据此把子 Agent 算进默认的最小循环。</li>
+<li><a href="../../atlas/#learn/23/3">约束任务图</a>　<code>deepseek-harness/packages/team/agent-team/src/task-board.ts#L273</code>。在修改任务图时校验候选结构。任务图合法与产物正确仍是两个问题。</li>
+<li><a href="../../atlas/#learn/23/4">任务交接</a>　<code>src/delegation.ts#L171</code>。按任务编号给开发角色传递产品场景。只共享必要输入。</li>
+</ul>
+<p><strong>产出</strong>　一份委派单、依赖图和结果合并规则。</p>
+<p><strong>验收</strong>　能找出应由单体完成的例子，能解释为何多派一个角色不会自动提高正确率。</p>
+<p><a href="../../atlas/#run/09/2">看子任务委派</a>　·　<a href="../../atlas/#next/23">看依赖变更设计</a></p>
+<h4><a href="../../atlas/#learn/24">24 常驻团队与平台治理</a> · P2</h4>
+<p><strong>整体位置 · 跨运行管理</strong>　同一个任务需要多次执行、换机器或换角色时，谁保存进度、分配和接管？</p>
+<p><strong>多个项目想复用一位专家，什么可以共享，什么要隔离？</strong>　常驻身份可以由稳定资料、工具、记忆范围与版本组成，执行进程可以按需启动。平台负责复用、授权、可见性与变更管理。</p>
+<ol>
+<li>把第 06 至 08 课的资产打包成可版本化的岗位定义。区分共用知识与项目私有记忆。</li>
+<li>给讨论、主动触发和人工介入设定预算、轮数、停止条件与交接协议。</li>
+<li>发布前复用验收样本，分项目记录版本、授权和运行证据。保留回退与撤销入口。</li>
+</ol>
+<p><strong>案例</strong>　两个项目都用订单专家，复用排查 Skill 和工具声明，分别绑定代码范围与知识来源。一个项目的订单材料不应进入另一个项目。</p>
+<ul>
+<li><a href="../../atlas/#learn/24/1">共享任务板</a>　<code>deepseek-harness/packages/team/agent-team/src/index.ts#L78</code>。团队任务板和 Agent 的创建事件有关联。岗位版本与跨项目权限仍需要单独设计。</li>
+<li><a href="../../atlas/#learn/24/2">一次角色发言</a>　<code>src/discussion.ts#L120</code>。身份和议题可以长期保留，实际发言时仍要执行一次受预算约束的调用。</li>
+<li><a href="../../atlas/#learn/24/3">跨线程作用域</a>　<code>deepagents/libs/deepagents/deepagents/backends/store.py#L117</code>。持久化能力取决于 Store 的具体实现。用命名空间区别哪些会话共享资料。</li>
+</ul>
+<p><strong>产出</strong>　一份岗位资产清单、权限矩阵与版本发布记录。</p>
+<p><strong>验收</strong>　能解释同一岗位的定义、运行实例和长期记忆如何分开。说清团队何时必须停下来请人决定。</p>
+<p><a href="../../atlas/#run/10/2">看常驻团队实战</a>　·　<a href="../../atlas/#next/24">看管理平台提案</a></p>
+<h2>原 24 课如何衔接</h2>
+<p>从这里回看<a href="../../atlas/#labs/base">原项目实战库</a>或<a href="../labs/">原版文字资料</a>。原来 01–13 有课件，14–24 是项目设计提案。下表左边是原编号，右边是本版新课。</p>
+<table>
+<thead>
+<tr>
+<th>原项目资料</th>
+<th>新主线对应位置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../../atlas/#run/01">01 Agent Loop</a></td>
+<td><a href="../../atlas/#learn/01">01 最小闭环</a>、<a href="../../atlas/#learn/02">02 状态、消息与上下文</a>、<a href="../../atlas/#learn/03">03 模型通信与流式响应</a>、<a href="../../atlas/#learn/05">05 循环控制与事件</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/02">02 工具调用</a></td>
+<td><a href="../../atlas/#learn/03">03 模型通信与流式响应</a>、<a href="../../atlas/#learn/04">04 工具调用与结果回填</a>、<a href="../../atlas/#learn/06">06 设计自己的 Tool</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/03">03 工具、MCP 与 Skill</a></td>
+<td><a href="../../atlas/#learn/06">06 设计自己的 Tool</a>、<a href="../../atlas/#learn/07">07 Rules 与强制边界</a>、<a href="../../atlas/#learn/08">08 把工作方法写成 Skill</a>、<a href="../../atlas/#learn/16">16 MCP 与外部工具</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/04">04 自研 Agent Core</a></td>
+<td>项目选修 · <a href="../../atlas/#engines/both/2">自研循环与 Pi 并排对照</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/05">05 上下文工程</a></td>
+<td><a href="../../atlas/#learn/02">02 状态、消息与上下文</a>、<a href="../../atlas/#learn/09">09 会话、历史与分支</a>、<a href="../../atlas/#learn/10">10 上下文预算与压缩</a>、<a href="../../atlas/#learn/12">12 文件工作区与证据检索</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/06">06 长期记忆</a></td>
+<td><a href="../../atlas/#learn/14">14 跨会话知识与长期记忆</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/07">07 任务规划与进度</a></td>
+<td><a href="../../atlas/#learn/13">13 计划、待办与人工中断</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/08">08 审查、审批与验收</a></td>
+<td><a href="../../atlas/#learn/13">13 计划、待办与人工中断</a>、<a href="../../atlas/#learn/17">17 审批、隔离与可回退变更</a>、<a href="../../atlas/#learn/18">18 结果验收与回归评估</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/09">09 多 Agent 编排</a></td>
+<td><a href="../../atlas/#learn/23">23 子任务、编排与独立复核</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/10">10 常驻团队与讨论</a></td>
+<td><a href="../../atlas/#learn/24">24 常驻团队与平台治理</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/11">11 事件驱动与值守</a></td>
+<td><a href="../../atlas/#learn/21">21 事件、调度与取消</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/12">12 单机 Agent Runtime</a></td>
+<td><a href="../../atlas/#learn/09">09 会话、历史与分支</a>、<a href="../../atlas/#learn/20">20 单机 Runtime 与失败恢复</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#run/13">13 分布式 Runtime</a></td>
+<td><a href="../../atlas/#learn/22">22 分布式 Runtime 与接管</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#next/14">14 运行追踪与回放</a></td>
+<td><a href="../../atlas/#learn/19">19 运行追踪、成本与模型选择</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#next/15">15 工具级恢复与幂等</a></td>
+<td><a href="../../atlas/#learn/20">20 单机 Runtime 与失败恢复</a>、<a href="../../atlas/#learn/22">22 分布式 Runtime 与接管</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#next/16">16 调度、并发与取消</a></td>
+<td><a href="../../atlas/#learn/05">05 循环控制与事件</a>、<a href="../../atlas/#learn/21">21 事件、调度与取消</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#next/17">17 工具权限与隔离</a></td>
+<td><a href="../../atlas/#learn/07">07 Rules 与强制边界</a>、<a href="../../atlas/#learn/17">17 审批、隔离与可回退变更</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#next/18">18 隔离工作区与安全回退</a></td>
+<td><a href="../../atlas/#learn/17">17 审批、隔离与可回退变更</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#next/19">19 验收与回归评估</a></td>
+<td><a href="../../atlas/#learn/18">18 结果验收与回归评估</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#next/20">20 仓库索引与代码检索</a></td>
+<td><a href="../../atlas/#learn/06">06 设计自己的 Tool</a>、<a href="../../atlas/#learn/12">12 文件工作区与证据检索</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#next/21">21 模型路由与成本预算</a></td>
+<td><a href="../../atlas/#learn/03">03 模型通信与流式响应</a>、<a href="../../atlas/#learn/10">10 上下文预算与压缩</a>、<a href="../../atlas/#learn/19">19 运行追踪、成本与模型选择</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#next/22">22 接入 MCP 与 Skill</a></td>
+<td><a href="../../atlas/#learn/08">08 把工作方法写成 Skill</a>、<a href="../../atlas/#learn/16">16 MCP 与外部工具</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#next/23">23 多 Agent 编排进阶</a></td>
+<td><a href="../../atlas/#learn/23">23 子任务、编排与独立复核</a></td>
+</tr>
+<tr>
+<td><a href="../../atlas/#next/24">24 研发 Agent 中台</a></td>
+<td><a href="../../atlas/#learn/24">24 常驻团队与平台治理</a></td>
+</tr>
+</tbody>
+</table>
+<h2>版本与阅读边界</h2>
+<ul>
+<li><a href="https://github.com/earendil-works/pi">Pi 1.10.0</a>　<code>pi-1.10.0</code> · <code>23b38e6</code>。先读 packages/agent，遇到模型协议再进 packages/ai，最后看 packages/coding-agent 的宿主能力。</li>
+<li><a href="https://docs.langchain.com/oss/python/deepagents/overview">Deep Agents 0.7.53</a>　<code>deepagents</code> · <code>88312bb</code>。以 Python 的 graph.py 为准。0.7 系列的 Todo 可以按需加入，特定配置也能预装。</li>
+<li><a href="https://github.com/langchain-ai/deepagentsjs">Deep Agents JS 1.17.3</a>　<code>deepagentsjs</code> · <code>e5bbc72</code>。熟悉 TypeScript 可对照 createDeepAgent。两种语言的默认项要分别核实。</li>
+<li><a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/architecture.md">DeepSeek Harness 0.3.0-rc.3</a>　<code>deepseek-harness</code> · <code>d87fa15</code>。简称 dsh。这个开发者预览版用 Cordis 组合插件。先读 sdk-minimal，再看 base 和具体应用。</li>
+<li>SayHi Code 0.12.2　<code>coding-desk</code>。本地实战。用它观察工程取舍。自研循环、双机租约与常驻团队均独立标注。</li>
+</ul>
+<p>课件按上述本地源码快照编写。关键行随版本可能移动。网页只内嵌教学材料，打开它不会读取项目、启动 Worker 或请求模型。</p>
+</main>
+<footer class="meta wrap"><a href="../../">← 教程首页</a><a href="#top">回到开头 ↑</a><a href="../../credits/">源码版本与许可</a></footer></body></html>
