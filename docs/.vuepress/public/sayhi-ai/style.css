@@ -517,3 +517,23 @@ del { color:#af342e }
   .delivery-data strong { font-size:1rem; margin-top:0 }
   .release-proof { margin-left:6px; font-size:.75rem }
 }
+.outlinks .console-link {
+  color:var(--ink);
+  background:var(--mint);
+  border:2px solid var(--ink);
+  border-radius:8px;
+  padding:.4rem .85rem;
+  box-shadow:2px 2px 0 var(--ink);
+}
+.outlinks .console-link:hover { background:var(--yellow) }
+@media (min-width:831px) and (max-width:1020px), (max-width:550px) {
+  .outlinks .backhome { display:none }
+  .outlinks { gap:10px }
+}
+@media (max-width:930px) {
+  .outlinks .console-link { padding:.3rem .6rem; font-size:.84rem }
+}
+@media (max-width:390px) {
+  .outlinks .repo span,.console-link span { display:none }
+  .outlinks { gap:6px }
+}
