@@ -829,3 +829,22 @@ python3 -I .git/sayhi-site/publish.py --sync
 
 [查看 SH-06 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/e15030573ce33a4d3204d96afd4d6a30946db014)
 [查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/e15030573ce33a4d3204d96afd4d6a30946db014/README.md)
+
+## 28 SH-07 · 退回、修订和复核的版本关联
+
+按补丁追踪每一次退回和复核。
+
+### 使用与核对
+
+- 选择曾退回的工单，按补丁摘要核对旧决定、修订文件和新回执。按第 19 章检查当前版本。
+- 更换补丁后检查新版本是否拥有独立回执。旧版本的同意记录不能替代新版本的决定。
+- Web 工作台。按第 11 章打开本机工作台，刷新页面后在原工单核对视图和数据。
+- Hub。按第 2 章构建。确认没有执行中的任务，再用原项目标识和数据目录启动新版本。
+- CLI。沿用第 11 章的 CLI 路径，在项目根目录先执行 `node "$CLI" --help` 核对命令。
+
+### 版本依据
+
+2026-12-30 · `77bd613` · 9 个文件，新增 2,083 行，删除 110 行。
+
+[查看 SH-07 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/77bd61382e5b9bce25043263e504cfda011b2023)
+[查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/77bd61382e5b9bce25043263e504cfda011b2023/README.md)

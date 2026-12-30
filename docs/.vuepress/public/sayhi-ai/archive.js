@@ -1,6 +1,92 @@
 // 已核验的公开交付与历史档案 · 日期均为北京时间。
 export const archive = [
   {
+    "id": "SH-07",
+    "title": "退回、修订和复核的版本关联",
+    "tag": "复核",
+    "impact": "按补丁追踪每一次退回和复核。",
+    "change": "涉及Web 工作台、Hub、CLI，共 9 个文件。公开提交与审批版本逐文件一致。",
+    "guide": "site",
+    "items": [
+      {
+        "id": "SH-07",
+        "text": "退回、修订和复核的版本关联",
+        "date": "2026-12-30",
+        "state": "已同意",
+        "work": 15753703,
+        "patch": "abcbeb9eb2a6",
+        "diff": [
+          9,
+          2083,
+          110
+        ]
+      },
+      {
+        "id": "SH-07.01",
+        "text": "关联修订记录 1",
+        "date": "2026-12-30",
+        "state": "等待记录",
+        "work": 66576
+      },
+      {
+        "id": "SH-07.02",
+        "text": "关联修订记录 2",
+        "date": "2026-12-30",
+        "state": "等待记录",
+        "work": 36089
+      }
+    ],
+    "commit": "77bd61382e5b9bce25043263e504cfda011b2023",
+    "files": [
+      [
+        "sayhi-agent-cli/adapters.mts",
+        24,
+        3
+      ],
+      [
+        "sayhi-agent-cli/autonomy.mts",
+        176,
+        1
+      ],
+      [
+        "sayhi-agent-cli/cli.mts",
+        299,
+        55
+      ],
+      [
+        "sayhi-agent-hub/src/main/java/dev/sayhi/agent/hub/external/ExternalAutonomyService.java",
+        663,
+        19
+      ],
+      [
+        "sayhi-agent-hub/src/main/java/dev/sayhi/agent/hub/external/ExternalDiffParser.java",
+        28,
+        0
+      ],
+      [
+        "sayhi-agent-hub/src/main/java/dev/sayhi/agent/hub/external/ExternalHubModels.java",
+        83,
+        4
+      ],
+      [
+        "sayhi-agent-hub/src/main/java/dev/sayhi/agent/hub/external/ExternalHubService.java",
+        533,
+        6
+      ],
+      [
+        "sayhi-agent-hub/src/main/java/dev/sayhi/agent/hub/external/ExternalRecoveryEvaluator.java",
+        61,
+        6
+      ],
+      [
+        "sayhi-agent-web/src/main/resources/static/external.js",
+        216,
+        16
+      ]
+    ],
+    "release": "2026-12-30"
+  },
+  {
     "id": "SH-06",
     "title": "长任务进展与交接",
     "tag": "进度",

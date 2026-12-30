@@ -1,4 +1,7 @@
 ﻿工单编号,组别,创建日期（北京时间）,工作内容,原单状态,已归档,本单执行 Token,本单调度 Token,未上报条数,已同意补丁短摘要,文件数,新增行,删除行,所在组相关公开提交,公开详情
+SH-07,退回、修订和复核的版本关联,2026-12-30,退回、修订和复核的版本关联,已同意,否,15753703,,0,abcbeb9eb2a6,9,2083,110,https://github.com/lwh6a/sayhi-ai/commit/77bd61382e5b9bce25043263e504cfda011b2023,https://lwh6a.com/sayhi-ai/#tickets/SH-07
+SH-07.01,退回、修订和复核的版本关联,2026-12-30,关联修订记录 1,等待记录,否,66576,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/77bd61382e5b9bce25043263e504cfda011b2023,https://lwh6a.com/sayhi-ai/#tickets/SH-07.01
+SH-07.02,退回、修订和复核的版本关联,2026-12-30,关联修订记录 2,等待记录,否,36089,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/77bd61382e5b9bce25043263e504cfda011b2023,https://lwh6a.com/sayhi-ai/#tickets/SH-07.02
 SH-06,长任务进展与交接,2026-12-29,长任务首屏进度、版本切换和增量加载,已同意,否,4669857,36446019,0,cd3df60c870c,6,3906,162,https://github.com/lwh6a/sayhi-ai/commit/e15030573ce33a4d3204d96afd4d6a30946db014,https://lwh6a.com/sayhi-ai/#tickets/SH-06
 SH-06.01,长任务进展与交接,2026-12-29,翻看历史时保留新进展，清理旧卡片与下载入口,等待记录,否,101126,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/e15030573ce33a4d3204d96afd4d6a30946db014,https://lwh6a.com/sayhi-ai/#tickets/SH-06.01
 SH-06.02,长任务进展与交接,2026-12-29,按尝试归并复核，保留公开说明，避免统计时间触发空刷新,等待记录,否,102396,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/e15030573ce33a4d3204d96afd4d6a30946db014,https://lwh6a.com/sayhi-ai/#tickets/SH-06.02
