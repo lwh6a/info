@@ -1,6 +1,70 @@
 // 已核验的公开交付与历史档案 · 日期均为北京时间。
 export const archive = [
   {
+    "id": "SH-08",
+    "title": "审批后的合入条件",
+    "tag": "合入",
+    "impact": "核对基线和工作区，识别会影响合入的改动。",
+    "change": "涉及Web 工作台、Hub，共 7 个文件。公开提交与审批版本逐文件一致。",
+    "guide": "site",
+    "items": [
+      {
+        "id": "SH-08",
+        "text": "审批后的合入条件",
+        "date": "2026-12-30",
+        "state": "已同意",
+        "work": 8594213,
+        "patch": "c0ab23e931c7",
+        "diff": [
+          7,
+          4318,
+          6
+        ]
+      }
+    ],
+    "commit": "92a0ee75d00b3b5ba8c7c295a4e916046fac613a",
+    "files": [
+      [
+        "Hub · Java 1",
+        105,
+        0,
+        "summary"
+      ],
+      [
+        "Hub · Java 2",
+        3412,
+        0,
+        "summary"
+      ],
+      [
+        "sayhi-agent-hub/src/main/java/dev/sayhi/agent/hub/external/ExternalHubController.java",
+        41,
+        3
+      ],
+      [
+        "sayhi-agent-hub/src/main/java/dev/sayhi/agent/hub/external/ExternalHubService.java",
+        249,
+        0
+      ],
+      [
+        "sayhi-agent-web/src/main/resources/static/external.css",
+        97,
+        0
+      ],
+      [
+        "sayhi-agent-web/src/main/resources/static/external.html",
+        11,
+        0
+      ],
+      [
+        "sayhi-agent-web/src/main/resources/static/external.js",
+        403,
+        3
+      ]
+    ],
+    "release": "2026-12-30"
+  },
+  {
     "id": "SH-13",
     "title": "开发前定位项目文件",
     "tag": "开发",

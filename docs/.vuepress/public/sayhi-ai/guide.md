@@ -865,3 +865,21 @@ Hub 在隔离工作区准备好后，从 Git 基线筛选相关源码路径，�
 
 [查看 SH-13 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/36f2a7a5f84f41b390ab5b54e69633be9f9cc2a8)
 [查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/36f2a7a5f84f41b390ab5b54e69633be9f9cc2a8/README.md)
+
+## 30 SH-08 · 审批后的合入条件
+
+核对基线和工作区，识别会影响合入的改动。
+
+### 使用与核对
+
+- 在目标仓库执行 `git status --short` 和 `git rev-parse HEAD`。从已同意的版本核对基线及文件清单。
+- 如有冲突或无关修改，保留双方代码，先确认处理范围。切勿直接覆盖现有工作区。
+- Web 工作台。按第 11 章打开本机工作台，刷新页面后在原工单核对视图和数据。
+- Hub。按第 2 章构建。确认没有执行中的任务，再用原项目标识和数据目录启动新版本。
+
+### 版本依据
+
+2026-12-30 · `92a0ee7` · 7 个文件，新增 4,318 行，删除 6 行。
+
+[查看 SH-08 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/92a0ee75d00b3b5ba8c7c295a4e916046fac613a)
+[查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/92a0ee75d00b3b5ba8c7c295a4e916046fac613a/README.md)
