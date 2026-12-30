@@ -15829,7 +15829,7 @@ a.core-node:hover,a.core-node:focus-visible{color:var(--aqua);border-color:curre
   {
    "id": "rpc",
    "label": "平台与 RPC",
-   "name": "SayHi AI 的 Worker 如何驱动另一个进程里的 Pi？",
+   "name": "Java Worker 如何通过 RPC 驱动另一个进程里的 Pi？",
    "case": "跟踪平台的一次角色任务。自动播放沿正常结束路径，点第 08 步看重试。两个项目各自接入 Pi，没有客户端向平台派单的连线。",
    "back": [
     "#pi/entry/2",
@@ -22662,13 +22662,17 @@ function kitView(){
   '<div class="learn-tip row spread"><p>首次整理时，先写一个动作，再写一条处处适用的规范，最后用第二个例子验证整套步骤。</p>'+unitLink(kit.lesson)+'</div>';
 }
 
+function practiceLink(id){
+ return '<a href="https://code.lwh6a.com/#lab/'+pad(id)+'" target="_blank" rel="noopener noreferrer">在线练习 '+pad(id)+' ↗</a>';
+}
 function labsView(){
  const entries=[...byNumber,...plans];
  const selector=field('原项目目标','lab-target',profiles.map(p=>[p.id,p.name]),profile.id);
  const rows=entries.map(l=>{
   const paired=units.filter(u=>u.old.includes(l.id)).map(u=>unitLink(u.id));
   const where=l.id===4?link('#engines/both/2','项目选修 · 两种引擎并排对照'):paired.join('　');
-  return '<tr><td>'+link(detail(l.id),'<span>'+pad(l.id)+'</span>'+esc(l.name))+'</td>'+
+  const practice=l.id<=13?'<br>'+practiceLink(l.id):'';
+  return '<tr><td>'+link(detail(l.id),'<span>'+pad(l.id)+'</span>'+esc(l.name))+practice+'</td>'+
    '<td>'+esc(l.need)+'</td><td>'+where+'</td><td>'+(l.id===4?'<b>选修</b>':severity(profile,l.id))+'</td></tr>';
  }).join('');
  main.innerHTML=sectionHeading('项目资料　/　原案例 01–13 · 设计提案 14–24','SayHi Code 项目实战',
@@ -23274,8 +23278,9 @@ function player(){
  const courseOptions=byNumber.map(l=>[l.id,pad(l.id)+' '+l.name]);
  const selection=isPi()?'':grow?field('总图与原案例','choose',[['all','完整项目架构'],...courseOptions],isSystemMap()?'all':layer):
   field('查看原案例','choose',[...courseOptions,['story','01 · 02 · 04 合并精读']],current);
+ const controls=page==='run'&&!isStory()?'<div class="row">'+selection+practiceLink(lesson.id)+'</div>':selection;
  const header=isPi()?piTitle():grow?sectionHeading('SayHi Code　/　项目实战','项目架构与搭建图','从「用户提问」沿亮线读一次请求。选模块看实现，点重播看 13 个实战模块如何逐步接入。',selection):
-  sectionHeading((isStory()?'原案例 01 + 02 + 04':'原案例 '+pad(lesson.id)+'　·　'+esc(lesson.term))+'　/　'+esc(lesson.walk.aim),lesson.name,lesson.case,selection);
+  sectionHeading((isStory()?'原案例 01 + 02 + 04':'原案例 '+pad(lesson.id)+'　·　'+esc(lesson.term))+'　/　'+esc(lesson.walk.aim),lesson.name,lesson.case,controls);
  const hint=grow?'数字为原编号 · 点 ↗ 展开实现':'点击节点或下方步骤定位';
  const chips=grow?byNumber.map(({id})=>button(mono(pad(id))+esc(names[id]),'layer',order.indexOf(id),id===layer)):
   lesson.routes.map((r,i)=>button(mono(pad(i+1))+esc(isPi()?lesson.walk.steps[i].action:isStory()?story.frames[i][5]||frameNote(i)[0]:lesson.notes[i][0]),'step',i,i===step));

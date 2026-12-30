@@ -3,9 +3,8 @@
 const byId = id => document.getElementById(id);
 const number = n => String(n).padStart(2,'0');
 const sections = {
-  setup: {title:'配置流程', description:'按使用顺序整理。实际操作在本地客户端完成，下面的步骤以 SayHi Code 0.12.2 为准。', items:setup},
-  tickets: {title:'SayHi Code 研发工单', description:'根据研发讨论和版本记录整理。SC 编号用于检索，记录每项需求的设计取舍和验收条件。', items:codeTickets},
-  'sayhi-ai': {title:'SayHi AI 工单摘要', description:'独立的 Agent 管理平台。以下沿用 SH 原编号，展示脱敏后的方案与验收方法，不展示实时状态。', items:platformTickets}
+  setup: {title:'配置流程', description:'以下步骤适用于 SayHi Code 0.12.2 桌面客户端。浏览器练习可直接打开在线工作台。', items:setup},
+  tickets: {title:'SayHi Code 研发工单', description:'根据研发讨论和版本记录整理。SC 编号用于检索，记录每项需求的设计取舍和验收条件。', items:codeTickets}
 };
 const links = {
   lesson:unit => 'atlas/#learn/' + number(unit.id) + (unit.id === 1 ? '/1' : ''),
@@ -91,6 +90,12 @@ function courseRow(id, title, hint, badge, href) {
     '</span><strong>' + escapeHTML(title) + '</strong><span class="hint">' + escapeHTML(hint) +
     '</span><span class="tag">' + badge + '</span><span class="arrow">↗</span></a>';
 }
+function labRow(lab) {
+  const id = number(lab.id);
+  return '<div class="lab-row">' + courseRow(lab.id,lab.name,lab.need,'动图',links.lab(lab)) +
+    '<a class="tag" href="https://code.lwh6a.com/#lab/' + id + '" target="_blank" rel="noopener noreferrer" ' +
+    'aria-label="在线练习 · 实战 ' + id + ' ' + escapeHTML(lab.name) + '">在线练习 ↗</a></div>';
+}
 function courses(filter) {
   const options = {all:'全部 24 课', core:'核心 P0', labs:'13 个项目实战', pi:'10 个 Pi 专题'};
   if (!Object.hasOwn(options,filter)) filter = 'all';
@@ -99,8 +104,8 @@ function courses(filter) {
   let html = heading('课程地图','先学单体内核，再看项目如何扩展。第 01 课是完整精讲，02–24 是分模块导读。项目实战单独编号。','<a class="secondary" href="atlas/#guide/base">交互式大纲 ↗</a>');
   html += '<nav class="pill-row" aria-label="课程分类">' + pills.join('') + '<a href="notes/map/">文字大纲 ↗</a></nav>';
   if (filter === 'labs') {
-    return html + '<div class="group"><h2>项目实战 <small>沿用历史案例编号</small></h2>' +
-      catalog.labs.map(l => courseRow(l.id,l.name,l.need,'实战',links.lab(l))).join('') + '</div>';
+    return html + '<div class="group"><h2>项目实战 <small>点课名看动图，点「在线练习」在工作台中选择模型并对话。</small></h2>' +
+      catalog.labs.map(labRow).join('') + '</div>';
   }
   if (filter === 'pi') {
     return html + '<div class="group"><h2>Pi 运行机制 <small>接口、消息与生命周期</small></h2>' +
@@ -127,8 +132,7 @@ function handbook(section, id) {
     '<option value="' + address(item) + '"' + (i === index ? ' selected' : '') + '>' +
     label(item,i) + '　' + item.title + '</option>').join('');
   const action = section === 'setup' ? '<a class="secondary" href="atlas/#grow/all">查看完整架构 ↗</a>' :
-    section === 'tickets' ? '<a class="secondary" href="#sayhi-ai">SayHi AI 工单 →</a>' :
-    '<a class="secondary" href="#tickets">SayHi Code 工单 →</a>';
+    '<a class="secondary" href="#courses/labs">查看项目实战 →</a>';
   const previous = items[index - 1], next = items[index + 1];
   const body = current.steps || current.choices;
   return heading(title,description,action) +
@@ -183,6 +187,7 @@ const searchIndex = [
   ['动态图','Pro 与 Air 双机接管时间线','分布式 租约 共享队列','cluster/#take/map/5'],
   ['课程','第一课文字讲义','Agent Loop 最小闭环 search_source','notes/loop/'],
   ['课程','三个框架对照','Pi Deep Agents DeepSeek Harness','atlas/#compare/loop'],
+  ['项目实战','13 个在线练习','浏览器 工作台 选择模型 对话','#courses/labs'],
   ...catalog.units.map(u => ['第 '+number(u.id)+' 课',u.title,u.need+' '+catalog.groups.find(g=>g.id===u.group).scope,links.lesson(u)]),
   ...catalog.labs.map(l => ['实战 '+number(l.id),l.name,l.need,links.lab(l)]),
   ...catalog.tracks.map(t => ['Pi 运行专题',t.label,t.name,links.track(t)]),
@@ -204,7 +209,7 @@ function search() {
   function score(item){return words.filter(w => normalize(item[0]+item[1]).includes(w)).length;}
   byId('results').innerHTML = matches.length ? matches.map(([type,name,,href]) =>
     '<a href="' + href + '"><small>' + escapeHTML(type) + '</small>' + escapeHTML(name) + '</a>').join('') :
-    '<p>没有找到相关条目。试试「审批」「Runtime」或「SH-03」。</p>';
+    '<p>没有找到相关条目。试试「审批」「Runtime」或「SC-03」。</p>';
   byId('results').scrollTop = 0;
 }
 function openSearch() {

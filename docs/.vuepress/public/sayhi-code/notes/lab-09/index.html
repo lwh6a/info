@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>实战 9 · 主 Agent 如何带一个小组交付 · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css"></head>
 <body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
-<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/09">查看对应动图 ↗</a></nav><div class="check">项目实战 09 · 原版信息与旧称按当时记录保留，示例中的引擎名和函数名按当前工作区统一。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 9 · 主 Agent 如何带一个小组交付</h1>
+<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/09">查看对应动图 ↗</a><a href="https://code.lwh6a.com/#lab/09" target="_blank" rel="noopener noreferrer">在线练习 09 ↗</a></nav><div class="check">项目实战 09 · 原版信息与旧称按当时记录保留，示例中的引擎名和函数名按当前工作区统一。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 9 · 主 Agent 如何带一个小组交付</h1>
 <p>先看一个决定。做订单列表时，后端要新增 <code>OrderStatus.canCancel()</code>，前端要调用它。前端和后端明明修改两个文件，为什么还要排先后顺序？</p>
 <p><strong>文件边界决定能不能合并，接口依赖决定要不要先交接。</strong> 如果方法名、返回类型和含义都约定好了，两个人可以同时做。如果这些还得由后端决定，最好等它先给出接口说明。两条路最后都要一起验收。</p>
 <p>本课沿用<a href="../lab-07/">第七课的任务清单</a>和<a href="../lab-08/">第八课的独立复核</a>。第七课解决“做哪几件事”，第八课解决“依据够不够”，这一课把“谁来做、谁等谁、什么算交齐”接进自研循环。</p>

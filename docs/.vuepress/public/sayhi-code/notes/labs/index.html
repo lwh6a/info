@@ -43,7 +43,7 @@
 <p>两种引擎都用 Pi AI 通信，都在本机执行 SayHi Code 提供的工具。课件用同一例子对照，一轮会话只运行选中的引擎。</p>
 <p><a href="../../atlas/#grow/05">逐层搭建</a>的菜单按课号从 01 排到 13，箭头和播放键按搭建步骤前进。先让循环调用工具，再接入自研 Core 与上下文预算，所以第 4 步是第 05 课。第 03 课的 MCP 和 Skill 属于按需扩展。</p>
 <h2>Pi 内部 · 同一个例子的九个观察位置</h2>
-<p>SayHi Code 是研发 Agent，SayHi AI 是管理平台。桌面客户端直接调用 Pi Agent 或自研 Core，两条路径都用 Pi AI。平台的 Java Worker 通过 RPC 驱动 Pi 会话。下表中最后一项供阅读调度器源码时对照。</p>
+<p>SayHi Code 桌面客户端直接调用 Pi Agent 或自研 Core，两条路径都用 Pi AI。下表还列出 Java Worker 通过 RPC 驱动 Pi 会话的例子，供阅读调度器源码时对照。</p>
 <table>
 <thead>
 <tr>
@@ -84,7 +84,7 @@
 <td><a href="../../atlas/#pi/stop/6/code">runLoop</a></td>
 </tr>
 <tr>
-<td>SayHi AI 的 Worker 如何驱动另一个进程里的 Pi？</td>
+<td>Java Worker 如何通过 RPC 驱动另一个进程里的 Pi？</td>
 <td><a href="../../atlas/#pi/rpc/9">平台与 RPC</a></td>
 <td><a href="../../atlas/#pi/rpc/9/code">AgentSession._emitAgentSettled</a></td>
 </tr>
@@ -337,7 +337,7 @@
 </tbody>
 </table>
 <h2>已讲 13 课与源码入口</h2>
-<p>点击课名直接看图。每一步都能在同一页看到样例数据、源码原句、行号和中文说明。最右侧链接保留原课的版本与讲解，方便深入查阅。</p>
+<p>点击课名看动图，逐步核对示例数据、源码和行号。打开原讲义可查阅当时的版本与讲解，点击「在线练习」可在浏览器中选择模型，围绕同一案例对话。</p>
 <table>
 <thead>
 <tr>
@@ -345,7 +345,7 @@
 <th>默认优先级</th>
 <th>为什么加</th>
 <th>学完要能说明</th>
-<th>原讲义</th>
+<th>讲义与练习</th>
 </tr>
 </thead>
 <tbody>
@@ -354,91 +354,91 @@
 <td>P0</td>
 <td>输入一条需求，为什么模型会被问两次？</td>
 <td>给出一次搜索和一次直接作答的请求次数。</td>
-<td><a href="../lab-01/">原课 01</a></td>
+<td><a href="../lab-01/">原课 01</a><br><a href="https://code.lwh6a.com/#lab/01" target="_blank" rel="noopener noreferrer">在线练习 01 ↗</a></td>
 </tr>
 <tr>
 <td><a href="../../atlas/#run/02">02 工具调用</a></td>
 <td>P0</td>
 <td>模型提到搜索，本机何时才真的动手？</td>
 <td>能从 call_1 追到本地 execute，再找到配对结果。</td>
-<td><a href="../lab-02/">原课 02</a></td>
+<td><a href="../lab-02/">原课 02</a><br><a href="https://code.lwh6a.com/#lab/02" target="_blank" rel="noopener noreferrer">在线练习 02 ↗</a></td>
 </tr>
 <tr>
 <td><a href="../../atlas/#run/04">04 自研 Agent Core</a></td>
 <td>P0</td>
 <td>想自己控制循环，模型通信还要重写吗？</td>
 <td>能指出切换引擎时改变的循环和复用的通信层。</td>
-<td><a href="../lab-04/">原课 04</a></td>
+<td><a href="../lab-04/">原课 04</a><br><a href="https://code.lwh6a.com/#lab/04" target="_blank" rel="noopener noreferrer">在线练习 04 ↗</a></td>
 </tr>
 <tr>
 <td><a href="../../atlas/#run/05">05 上下文工程</a></td>
 <td>P0</td>
 <td>历史和工具输出塞满窗口怎么办？</td>
 <td>能解释哪些内容保留、哪些摘录、何时停止。</td>
-<td><a href="../lab-05/">原课 05</a></td>
+<td><a href="../lab-05/">原课 05</a><br><a href="https://code.lwh6a.com/#lab/05" target="_blank" rel="noopener noreferrer">在线练习 05 ↗</a></td>
 </tr>
 <tr>
 <td><a href="../../atlas/#run/08">08 审查、审批与验收</a></td>
 <td>P0</td>
 <td>两个模型都说可以，谁决定能否改文件？</td>
 <td>能指出错误候选在哪一步被挡下，编译证据如何参与验收。</td>
-<td><a href="../lab-08/">原课 08</a></td>
+<td><a href="../lab-08/">原课 08</a><br><a href="https://code.lwh6a.com/#lab/08" target="_blank" rel="noopener noreferrer">在线练习 08 ↗</a></td>
 </tr>
 <tr>
 <td><a href="../../atlas/#run/12">12 单机 Agent Runtime</a></td>
 <td>P0</td>
 <td>退出桌面后，任务由谁继续？</td>
 <td>能根据 queued、running、sending 和 draft 判断下一步。</td>
-<td><a href="../lab-12/">原课 12</a></td>
+<td><a href="../lab-12/">原课 12</a><br><a href="https://code.lwh6a.com/#lab/12" target="_blank" rel="noopener noreferrer">在线练习 12 ↗</a></td>
 </tr>
 <tr>
 <td><a href="../../atlas/#run/13">13 分布式 Runtime</a></td>
 <td>P1</td>
 <td>Pro 暂停后，Air 能接哪一步？</td>
 <td>能解释 Pro 恢复后为何不能覆盖 Air 已领走的任务。</td>
-<td><a href="../lab-13/">原课 13</a></td>
+<td><a href="../lab-13/">原课 13</a><br><a href="https://code.lwh6a.com/#lab/13" target="_blank" rel="noopener noreferrer">在线练习 13 ↗</a></td>
 </tr>
 <tr>
 <td><a href="../../atlas/#run/06">06 长期记忆</a></td>
 <td>P1</td>
 <td>新会话如何记住项目约定，又避免带错？</td>
 <td>同一条金额规则用于相关问题，遇到冲突先确认。</td>
-<td><a href="../lab-06/">原课 06</a></td>
+<td><a href="../lab-06/">原课 06</a><br><a href="https://code.lwh6a.com/#lab/06" target="_blank" rel="noopener noreferrer">在线练习 06 ↗</a></td>
 </tr>
 <tr>
 <td><a href="../../atlas/#run/07">07 任务规划与进度</a></td>
 <td>P1</td>
 <td>多文件改动如何分解，找到代码算完成吗？</td>
 <td>能区分已定位、已写入、已验收。</td>
-<td><a href="../lab-07/">原课 07</a></td>
+<td><a href="../lab-07/">原课 07</a><br><a href="https://code.lwh6a.com/#lab/07" target="_blank" rel="noopener noreferrer">在线练习 07 ↗</a></td>
 </tr>
 <tr>
 <td><a href="../../atlas/#run/03">03 工具、MCP 与 Skill</a></td>
 <td>P2</td>
 <td>自己的检索能用了，何时需要外部工具或团队方法？</td>
 <td>能指出谁执行搜索、谁提供规则、谁批准范围。</td>
-<td><a href="../lab-03/">原课 03</a></td>
+<td><a href="../lab-03/">原课 03</a><br><a href="https://code.lwh6a.com/#lab/03" target="_blank" rel="noopener noreferrer">在线练习 03 ↗</a></td>
 </tr>
 <tr>
 <td><a href="../../atlas/#run/09">09 多 Agent 编排</a></td>
 <td>P2</td>
 <td>何时值得把需求拆给不同角色？</td>
 <td>分工无遗漏，同一文件只有一个开发角色，合并后复核。</td>
-<td><a href="../lab-09/">原课 09</a></td>
+<td><a href="../lab-09/">原课 09</a><br><a href="https://code.lwh6a.com/#lab/09" target="_blank" rel="noopener noreferrer">在线练习 09 ↗</a></td>
 </tr>
 <tr>
 <td><a href="../../atlas/#run/10">10 常驻团队与讨论</a></td>
 <td>P2</td>
 <td>如何让产品、开发、复核保留各自身份并接受插话？</td>
 <td>能说明群消息、角色记忆和任务状态分别由谁维护。</td>
-<td><a href="../lab-10/">原课 10</a></td>
+<td><a href="../lab-10/">原课 10</a><br><a href="https://code.lwh6a.com/#lab/10" target="_blank" rel="noopener noreferrer">在线练习 10 ↗</a></td>
 </tr>
 <tr>
 <td><a href="../../atlas/#run/11">11 事件驱动与值守</a></td>
 <td>P1</td>
 <td>没有人发消息时，谁发现新增待办？</td>
 <td>能区分首次基线、重复通知、需人决定与退出停止。</td>
-<td><a href="../lab-11/">原课 11</a></td>
+<td><a href="../lab-11/">原课 11</a><br><a href="https://code.lwh6a.com/#lab/11" target="_blank" rel="noopener noreferrer">在线练习 11 ↗</a></td>
 </tr>
 </tbody>
 </table>

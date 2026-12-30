@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>实战 11 · 一条待办怎样唤醒 Agent 团队 · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css"></head>
 <body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
-<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/11">查看对应动图 ↗</a></nav><div class="check">项目实战 11 · 原版信息与旧称按当时记录保留，示例中的引擎名和函数名按当前工作区统一。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 11 · 一条待办怎样唤醒 Agent 团队</h1>
+<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/11">查看对应动图 ↗</a><a href="https://code.lwh6a.com/#lab/11" target="_blank" rel="noopener noreferrer">在线练习 11 ↗</a></nav><div class="check">项目实战 11 · 原版信息与旧称按当时记录保留，示例中的引擎名和函数名按当前工作区统一。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 11 · 一条待办怎样唤醒 Agent 团队</h1>
 <p>上午 10 点，你给订单项目开了半小时值守。10 点 05 分，一位同事通过项目里的 <code>TASKS.md</code> 加了一条需求。10 点 06 分，产品 Agent 在群里问你“这次只显示取消资格，还是也允许点击取消？”此时你还没给客户端发过一句话。</p>
 <p>这几分钟里，谁发现了需求？谁决定应该花模型额度？如果你一直没回答，什么机制会阻止团队继续推演尚未确认的决定？</p>
 <p>本课用 Pi 1.10.0 和 Code Desk 0.10.0 的源码回答这三个问题。案例是按源码推演的教学示例。本次只做编译、打包和静态核对，未向真实模型发消息，未执行测试或运行客户端联调。实际发言、接话顺序和费用取决于所选模型。</p>

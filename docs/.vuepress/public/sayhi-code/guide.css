@@ -270,3 +270,7 @@ dialog::backdrop{background:#09272882;backdrop-filter:blur(3px)}
 }
 @media(max-width:770px){.bar{gap:0}#tabs a{font-size:clamp(12px,3.42vw,14px)}}
 @media(max-width:365px){.code-console svg{display:none}.logo{gap:5px;font-size:17px}.code-console{padding:0 7px}}
+.lab-row{display:flex;align-items:center;border-top:1px solid #e6ece3;padding-right:clamp(14px,2vw,24px)}
+.lab-row .line{flex:1;min-width:0;border-top:0}
+.lab-row>.tag{padding:7px 10px;background:var(--ink);color:#fff;white-space:nowrap}
+.lab-row>.tag:hover,.lab-row>.tag:focus-visible{background:var(--green)}

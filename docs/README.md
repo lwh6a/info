@@ -33,12 +33,12 @@ sidebar: false
         <a class="sayhi-entry sayhi-code" href="/sayhi-code/">
           <img src="/sayhi-code/mark.svg" width="42" height="42" alt=""/>
           <span class="sayhi-name">SayHi Code</span>
-          <span class="sayhi-note">Agent 教程 · 课程地图 / 动图 / Pi 源码</span>
+          <span class="sayhi-note">Agent 教程 · 课程地图 / 动图 / 在线练习</span>
           <span class="sayhi-open" aria-hidden="true">↗</span>
         </a>
       </nav>
       <div class="hero-links">
-        <a href="https://console.lwh6a.com/code/" target="_blank" rel="noopener noreferrer" title="登录后查看自己的会话与运行进度">SayHi Code 工作台 ↗</a>
+        <a href="https://code.lwh6a.com/" target="_blank" rel="noopener noreferrer" title="在浏览器中选择模型、对话和练习">SayHi Code 在线工作台 ↗</a>
         <a href="https://github.com/lwh6a" target="_blank" rel="noopener">GitHub ↗</a>
         <a href="https://gitee.com/liuhaoyun" target="_blank" rel="noopener">码云 ↗</a>
         <a href="https://blog.csdn.net/weixin_42321499" target="_blank" rel="noopener">CSDN ↗</a>

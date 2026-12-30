@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>实战 6 · Agent 是怎样记住一条业务规则的？ · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css"></head>
 <body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
-<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/06">查看对应动图 ↗</a></nav><div class="check">项目实战 06 · 原版信息与旧称按当时记录保留，示例中的引擎名和函数名按当前工作区统一。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 6 · Agent 是怎样记住一条业务规则的？</h1>
+<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/06">查看对应动图 ↗</a><a href="https://code.lwh6a.com/#lab/06" target="_blank" rel="noopener noreferrer">在线练习 06 ↗</a></nav><div class="check">项目实战 06 · 原版信息与旧称按当时记录保留，示例中的引擎名和函数名按当前工作区统一。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 6 · Agent 是怎样记住一条业务规则的？</h1>
 <p>从<a href="../lab-05/">第五课</a>继续。假设昨天你说过「请记住，订单金额以分存储。」今天你在同一个项目里开了新会话，问「订单金额单位是多少？」希望 Agent 有依据地回答，又不想带上昨天的整段聊天。</p>
 <p>先想一个反例。今天如果你问「订单列表按钮怎么改颜色？」，两个问题都提到了订单，此时这条记忆还值得发吗？</p>
 <p>本课用这两个问题贯穿源码。金额单位只用作教学示例。对应 <strong>Code Desk 0.5.0</strong> 和 <strong>Pi v1.10.0</strong>。本课使用本机规则和稀疏词项向量，没有增加模型请求或外部服务。记忆随提示词发送后，仍会计入模型输入。</p>

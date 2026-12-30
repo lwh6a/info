@@ -178,7 +178,6 @@ export function renderOverview(archive) {
       </div>
       <div class="course-note">
         <a class="inline" href="#tickets/runs">更早的 71 次 Hub 运行 →</a>
-        <a class="inline" href="/sayhi-code/#courses">SayHi Code · Agent 源码课程 →</a>
       </div>
     </section>`
   function selectModule(i) {

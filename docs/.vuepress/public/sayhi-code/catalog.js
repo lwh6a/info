@@ -321,7 +321,7 @@ const catalog = {
     {
       "id": "rpc",
       "label": "平台与 RPC",
-      "name": "SayHi AI 的 Worker 如何驱动另一个进程里的 Pi？"
+      "name": "Java Worker 如何通过 RPC 驱动另一个进程里的 Pi？"
     },
     {
       "id": "direct",

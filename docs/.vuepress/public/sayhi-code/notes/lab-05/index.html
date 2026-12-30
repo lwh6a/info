@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>实战 5 · Agent 下一次请求应该带上什么？ · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css"></head>
 <body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
-<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/05">查看对应动图 ↗</a></nav><div class="check">项目实战 05 · 原版信息与旧称按当时记录保留，示例中的引擎名和函数名按当前工作区统一。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 5 · Agent 下一次请求应该带上什么？</h1>
+<main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#run/05">查看对应动图 ↗</a><a href="https://code.lwh6a.com/#lab/05" target="_blank" rel="noopener noreferrer">在线练习 05 ↗</a></nav><div class="check">项目实战 05 · 原版信息与旧称按当时记录保留，示例中的引擎名和函数名按当前工作区统一。文中课号沿用实战编号，示例工程、完整补丁和安装包不随网页提供。</div><h1>实战 5 · Agent 下一次请求应该带上什么？</h1>
 <p>接着<a href="../lab-04/">第四课的自研引擎</a>读。假设昨天查到 <code>OrderService.java:87</code> 更新了订单状态，今天你又问「支付回调重试时，会不会重复结算？」你想让模型知道昨天的发现、记住项目的金额单位，还希望它重新核对今天的代码。</p>
 <p><strong>本课要解决的是每一次 <code>stream()</code> 调用前，怎样从本机已有的信息里选出该发、能发、装得下的那一部分。</strong> 文件名、第 87 行和业务规则是教学例子。源码位置对应 Code Desk 0.4.0 和 Pi v1.10.0。</p>
 <h2>从第四课的第 41 行继续</h2>

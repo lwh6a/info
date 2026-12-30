@@ -4,16 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#f7f8f3">
-  <meta name="description" content="跟着一次 search_source 调用学习 Agent Loop。查看 SayHi Code 动态架构图、Pi 源码、24 课地图、配置步骤、研发记录和 SayHi AI 工单摘要。">
+  <meta name="description" content="跟着一次 search_source 调用学习 Agent Loop。查看 SayHi Code 动态架构图、Pi 源码和 24 课地图，在浏览器中选择模型、对话，完成 13 个项目实战。">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>SayHi Code · 研发 Agent 实战指南</title>
   <link rel="icon" href="mark.svg">
-  <link rel="stylesheet" href="guide.css?v=d5f5213f53">
-  <script defer src="catalog.js?v=6538d9a1d8"></script>
+  <link rel="stylesheet" href="guide.css?v=e6149a6f07">
+  <script defer src="catalog.js?v=cf154f6a46"></script>
   <script defer src="handbook.js?v=6f5c69cc9c"></script>
-  <script defer src="tickets.js?v=5c18d3386f"></script>
-  <script defer src="guide.js?v=e9537198c2"></script>
+  <script defer src="tickets.js?v=21833f3117"></script>
+  <script defer src="guide.js?v=f866df347f"></script>
 </head>
 <body>
 <a class="skip" href="#content">跳到正文</a>
@@ -21,14 +21,14 @@
   <div class="wrap bar">
     <a href="#home" class="logo"><img src="mark.svg" width="34" height="34" alt="">SayHi Code</a>
     <nav id="tabs" aria-label="项目导航">
-      <a href="#home">项目总览</a><a href="#courses">课程地图</a><a href="#setup">配置流程</a><a href="#tickets">研发工单</a><a href="#sayhi-ai">SayHi AI</a>
+      <a href="#home">项目总览</a><a href="#courses">课程地图</a><a href="#setup">配置流程</a><a href="#tickets">研发工单</a>
     </nav>
     <div class="top-actions">
       <button id="find" type="button" aria-label="搜索教程和工单" aria-haspopup="dialog">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg><span>搜索</span> <kbd>⌘ K</kbd>
       </button>
-      <a class="code-console" href="https://console.lwh6a.com/code/" target="_blank" rel="noopener noreferrer" title="登录后查看自己的会话与运行进度">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 14v3"/></svg>打开工作台
+      <a class="code-console" href="https://code.lwh6a.com/" target="_blank" rel="noopener noreferrer" title="在浏览器中选择模型、对话和练习">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>在线工作台
       </a>
     </div>
   </div>
@@ -121,7 +121,7 @@
       <a href="#courses">24 课地图 <span>从单体内核到分布式运行时</span></a>
       <a href="#setup">配置流程 <span>模型、项目、审批、团队与后台</span></a>
       <a href="#tickets">SayHi Code 研发工单 <span>产品需求与验收条件</span></a>
-      <a href="#sayhi-ai">SayHi AI 工单摘要 <span>管理平台 SH-01 至 SH-06</span></a>
+      <a href="#courses/labs">13 个项目实战 <span>在浏览器中选模型、对话和练习</span></a>
       <a href="atlas/#kit/tool">Tool、Rules 与 Skill <span>三份可以改写的教学样例</span></a>
       <a href="notes/loop/">第一课文字讲义 <span>按调用顺序阅读最小闭环</span></a>
     </div>
@@ -131,7 +131,7 @@
 </main>
 <footer class="wrap meta">
   <a href="/">← 返回个人主页</a>
-  <span>教学演示与脱敏记录 · 不连接模型或实际队列</span>
+  <span>动图使用示例数据，在线练习在工作台中完成</span>
   <a href="credits/">源码版本与许可 ↗</a>
 </footer>
 <dialog id="finder" aria-label="搜索教程和工单">
