@@ -848,3 +848,20 @@ python3 -I .git/sayhi-site/publish.py --sync
 
 [查看 SH-07 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/77bd61382e5b9bce25043263e504cfda011b2023)
 [查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/77bd61382e5b9bce25043263e504cfda011b2023/README.md)
+
+## 29 SH-13 · 开发前定位项目文件
+
+Hub 在隔离工作区准备好后，从 Git 基线筛选相关源码路径，帮助开发 Agent 先找到文件再读取。
+
+### 使用与核对
+
+- 在工单中写明目标模块或文件名。开发会话会优先看到匹配的相对路径，同名文件可以按目录区分。
+- 在运行图展开工具调用，核对第一次读取是否命中。用 Token 明细分别比较开发用量和缓存读取。索引只覆盖基线中的部分文件，未列出不代表不存在。
+- CLI。沿用第 11 章的 CLI 路径，在项目根目录先执行 `node "$CLI" --help` 核对命令。
+
+### 版本依据
+
+2026-12-30 · `36f2a7a` · 3 个文件，新增 367 行，删除 1 行。
+
+[查看 SH-13 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/36f2a7a5f84f41b390ab5b54e69633be9f9cc2a8)
+[查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/36f2a7a5f84f41b390ab5b54e69633be9f9cc2a8/README.md)

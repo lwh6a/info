@@ -1,6 +1,56 @@
 // 已核验的公开交付与历史档案 · 日期均为北京时间。
 export const archive = [
   {
+    "id": "SH-13",
+    "title": "开发前定位项目文件",
+    "tag": "开发",
+    "impact": "Hub 在隔离工作区准备好后，从 Git 基线筛选相关源码路径，帮助开发 Agent 先找到文件再读取。",
+    "change": "涉及CLI，共 3 个文件。公开提交与审批版本逐文件一致。",
+    "guide": "site",
+    "items": [
+      {
+        "id": "SH-13",
+        "text": "开发前定位项目文件",
+        "date": "2026-12-30",
+        "state": "已同意",
+        "work": 824459,
+        "patch": "b835b24c1e2d",
+        "diff": [
+          3,
+          367,
+          1
+        ]
+      },
+      {
+        "id": "SH-13.01",
+        "text": "关联修订记录 1",
+        "date": "2026-12-30",
+        "state": "等待记录",
+        "work": 54075
+      }
+    ],
+    "commit": "36f2a7a5f84f41b390ab5b54e69633be9f9cc2a8",
+    "files": [
+      [
+        "sayhi-agent-cli/autonomy.mts",
+        42,
+        0
+      ],
+      [
+        "sayhi-agent-cli/cli.mts",
+        12,
+        1
+      ],
+      [
+        "CLI · TypeScript 3",
+        313,
+        0,
+        "summary"
+      ]
+    ],
+    "release": "2026-12-30"
+  },
+  {
     "id": "SH-07",
     "title": "退回、修订和复核的版本关联",
     "tag": "复核",

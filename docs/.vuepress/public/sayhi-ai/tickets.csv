@@ -1,4 +1,6 @@
 ﻿工单编号,组别,创建日期（北京时间）,工作内容,原单状态,已归档,本单执行 Token,本单调度 Token,未上报条数,已同意补丁短摘要,文件数,新增行,删除行,所在组相关公开提交,公开详情
+SH-13,开发前定位项目文件,2026-12-30,开发前定位项目文件,已同意,否,824459,,0,b835b24c1e2d,3,367,1,https://github.com/lwh6a/sayhi-ai/commit/36f2a7a5f84f41b390ab5b54e69633be9f9cc2a8,https://lwh6a.com/sayhi-ai/#tickets/SH-13
+SH-13.01,开发前定位项目文件,2026-12-30,关联修订记录 1,等待记录,否,54075,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/36f2a7a5f84f41b390ab5b54e69633be9f9cc2a8,https://lwh6a.com/sayhi-ai/#tickets/SH-13.01
 SH-07,退回、修订和复核的版本关联,2026-12-30,退回、修订和复核的版本关联,已同意,否,15753703,,0,abcbeb9eb2a6,9,2083,110,https://github.com/lwh6a/sayhi-ai/commit/77bd61382e5b9bce25043263e504cfda011b2023,https://lwh6a.com/sayhi-ai/#tickets/SH-07
 SH-07.01,退回、修订和复核的版本关联,2026-12-30,关联修订记录 1,等待记录,否,66576,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/77bd61382e5b9bce25043263e504cfda011b2023,https://lwh6a.com/sayhi-ai/#tickets/SH-07.01
 SH-07.02,退回、修订和复核的版本关联,2026-12-30,关联修订记录 2,等待记录,否,36089,,0,,,,,https://github.com/lwh6a/sayhi-ai/commit/77bd61382e5b9bce25043263e504cfda011b2023,https://lwh6a.com/sayhi-ai/#tickets/SH-07.02
