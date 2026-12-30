@@ -883,3 +883,21 @@ Hub 在隔离工作区准备好后，从 Git 基线筛选相关源码路径，�
 
 [查看 SH-08 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/92a0ee75d00b3b5ba8c7c295a4e916046fac613a)
 [查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/92a0ee75d00b3b5ba8c7c295a4e916046fac613a/README.md)
+
+## 31 SH-09 · 发布进度和 PR 跟踪
+
+通过远端提交区分审批、推送和合入。
+
+### 使用与核对
+
+- 从工单找到关联仓库，核对 PR 目标分支和公开提交。执行 `git fetch origin main` 后查询远端历史。
+- 以主分支实际包含的改动为准。推送候选分支或关闭 PR 本身不能证明代码已经合入。
+- Web 工作台。按第 11 章打开本机工作台，刷新页面后在原工单核对视图和数据。
+- Hub。按第 2 章构建。确认没有执行中的任务，再用原项目标识和数据目录启动新版本。
+
+### 版本依据
+
+2026-12-30 · `6e29df4` · 6 个文件，新增 4,623 行，删除 7 行。
+
+[查看 SH-09 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/6e29df47d7edc9fd2b196f88104ee60e7f1141bc)
+[查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/6e29df47d7edc9fd2b196f88104ee60e7f1141bc/README.md)

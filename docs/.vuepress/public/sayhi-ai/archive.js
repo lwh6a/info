@@ -1,6 +1,65 @@
 // 已核验的公开交付与历史档案 · 日期均为北京时间。
 export const archive = [
   {
+    "id": "SH-09",
+    "title": "发布进度和 PR 跟踪",
+    "tag": "交付",
+    "impact": "通过远端提交区分审批、推送和合入。",
+    "change": "涉及Web 工作台、Hub，共 6 个文件。公开提交与审批版本逐文件一致。",
+    "guide": "site",
+    "items": [
+      {
+        "id": "SH-09",
+        "text": "发布进度和 PR 跟踪",
+        "date": "2026-12-30",
+        "state": "已同意",
+        "work": 9727949,
+        "patch": "fd17a7af86eb",
+        "diff": [
+          6,
+          4623,
+          7
+        ]
+      }
+    ],
+    "commit": "6e29df47d7edc9fd2b196f88104ee60e7f1141bc",
+    "files": [
+      [
+        "sayhi-agent-hub/src/main/java/dev/sayhi/agent/hub/external/ExternalHubController.java",
+        43,
+        4
+      ],
+      [
+        "Hub · Java 2",
+        192,
+        0,
+        "summary"
+      ],
+      [
+        "Hub · Java 3",
+        3522,
+        0,
+        "summary"
+      ],
+      [
+        "sayhi-agent-web/src/main/resources/static/external.css",
+        252,
+        0
+      ],
+      [
+        "sayhi-agent-web/src/main/resources/static/external.html",
+        11,
+        0
+      ],
+      [
+        "sayhi-agent-web/src/main/resources/static/external.js",
+        603,
+        3
+      ]
+    ],
+    "release": "2026-12-30"
+  },
+  {
     "id": "SH-08",
     "title": "审批后的合入条件",
     "tag": "合入",
