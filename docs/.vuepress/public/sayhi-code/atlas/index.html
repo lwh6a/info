@@ -790,6 +790,15 @@ a.graph-node.mini::before{top:2px;left:3px;font-size:10px}
 .learn-check p{margin-top:5px}
 .unit-bottom{margin-top:19px;gap:10px 20px}
 .unit-article details{margin-top:15px;border-top:1px solid var(--line);padding-top:13px}
+.unit-plan{padding:16px 20px}
+.unit-plan>p{line-height:1.8;font-size:14px}
+.unit-plan>p strong{color:var(--amber);margin-right:12px}
+.unit-plan nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:13px}
+.unit-plan a{border-top:1px solid var(--line);padding:11px 0 2px;font-weight:650}
+.unit-plan a:hover,.unit-plan a:focus-visible{border-color:currentColor}
+.unit-plan a span{display:block;margin-top:5px;color:var(--sub);font-size:13.5px;line-height:1.65;font-weight:400}
+@media(max-width:980px){.unit-plan nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:580px){.unit-plan nav{grid-template-columns:1fr;gap:8px}.unit-plan{padding:14px}}
 .compare-panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch;margin:14px 0}
 .compare-panel h3{color:var(--ink);font-size:17px}
 .compare-panel{padding:16px}
@@ -17757,27 +17766,50 @@ a.core-node:hover,a.core-node:focus-visible{color:var(--aqua);border-color:curre
     "group": "E"
    },
    {
-    "title": "运行追踪、成本与模型选择",
-    "need": "任务变慢、变贵或中断了，怎么还原发生过什么？",
-    "why": "先记录可关联的事实，再做预算和路由。模型输出的事后说明不能替代真实事件。",
-    "steps": [
-     "区分任务、执行代次、模型回合、工具调用，保存各自标识与因果关系。",
-     "记录耗时、用量和结果类别。原始正文、密钥和敏感参数避免进入追踪记录。",
-     "请求前按预算和授权选择模型，完成后核对实际用量。重试与切换分别记账。"
+    "title": "模型接入管理与运行追踪",
+    "need": "同一个 Agent 怎样换模型？同一个模型怎样供不同的 Agent 使用？",
+    "planNote": "目前继续使用 CC Switch，学到第 19 课再实现自研模型网关。常用组合验证通过后再切换，保留切回 CC Switch 的选项。",
+    "topics": [
+     {
+      "title": "供应商管理",
+      "summary": "配置服务地址、凭据和套餐，发现可用模型，先跑通一条直连。"
+     },
+     {
+      "title": "协议适配",
+      "summary": "用 search_source 对照两种协议的流式输出、工具调用与结果回填。"
+     },
+     {
+      "title": "Agent 适配",
+      "summary": "逐项验证 Agent 与模型的组合，区分能聊天和能完成工具任务。"
+     },
+     {
+      "title": "模型治理",
+      "summary": "按权限和预算选模型，追踪耗时与成本，定位故障并确认是否切换。"
+     }
     ],
-    "case": "J42 重试一次，模型请求多了一次。核对请求编号、缓存计量和工具回执，判断是否发生了额外的业务操作。",
-    "out": "一条脱敏事件时间线和一份请求预算表",
-    "pass": "能从记录区分一次提问、多次模型请求和多次工具动作。服务商没返回用量时标未知，不能填零。",
+    "why": "以订单状态检索为例。Agent 负责执行搜索，网关负责选连接、转换消息并记录用量。换供应商时，搜索工具和主循环都可以保持不变。",
+    "steps": [
+     "请求前，根据工具需求、授权范围和可用预算筛选模型，记录本次选择。",
+     "将工具声明转换成供应商接受的格式。收到完整参数后，由 Agent 执行搜索，再按调用编号回填。",
+     "把两次请求、一次检索和最终答复串在同一条时间线上。记录用量与耗时，重试和切换分别记账。"
+    ],
+    "case": "查找 setStatus 时，第一次请求让 Agent 搜索，第二次请求让模型根据命中的代码行回答。若第二次请求失败，怎样从记录判断搜索是否已经执行？",
+    "out": "模型网关、Agent 兼容表、脱敏时间线与预算表",
+    "pass": "能说明每个组合通过了哪些验证，查明一次提问用了几次请求、多少额度。未上报的用量标为未知，切换供应商前核对授权范围。",
     "refs": [
      "piObserve",
      "dsTrace",
      "dsCost"
     ],
     "demo": [
-     "#next/14",
-     "看 J42 回放设计"
+     "../notes/map/#lesson-19",
+     "四个专题与验收标准"
     ],
     "also": [
+     [
+      "#next/14",
+      "看 J42 回放设计"
+     ],
      [
       "#next/21",
       "看模型路由提案"
@@ -22576,7 +22608,8 @@ function guideView(){
    '<button class="module-top" data-action="guide-start">↑ 六个模块</button></div>'+
    '<div class="learn-rows frame">'+rows.map(u=>
     '<a href="'+pathUrl(u.id)+'" class="learn-row"><span class="learn-no">'+pad(u.id)+'</span>'+
-    '<div><div class="row"><h3>'+esc(u.title)+'</h3>'+badgeFor(u)+'</div><p>'+esc(u.need)+'</p></div>'+
+    '<div><div class="row"><h3>'+esc(u.title)+'</h3>'+badgeFor(u)+'</div><p>'+esc(u.need)+'</p>'+
+    (u.topics?'<p>'+esc(u.topics.map((t,i)=>u.id+'.'+(i+1)+' '+t.title).join(' · '))+'</p>':'')+'</div>'+
     '<span class="learn-delivery">'+esc(u.out)+'</span>'+icon('right')+'</a>').join('')+'</div></section>';
  }).join('');
  const stamp=groups.map((g,i)=>{
@@ -22605,6 +22638,13 @@ function guideView(){
    link('#labs/base','新旧课号对照')+link('../notes/map/','文字大纲')+'</div></aside>'+bookIndex();
  paintExample();
 }
+function unitPlan(u){
+ if(!u.topics)return '';
+ const topics=u.topics.map((topic,i)=>link('../notes/map/#lesson-'+u.id+'-'+(i+1),
+  u.id+'.'+(i+1)+' '+esc(topic.title)+' ↗<span>'+esc(topic.summary)+'</span>'));
+ return '<section class="frame unit-plan"><p><strong>专题规划 · 待实现</strong>'+esc(u.planNote)+'</p>'+
+  '<nav aria-label="查看各专题的规划和验收标准">'+topics.join('')+'</nav></section>';
+}
 function unitView(tab){
  const g=groupFor(unit);
  const [where,question]=syllabus.axes.find(([, ,ids])=>ids.includes(unit.id));
@@ -22623,6 +22663,7 @@ function unitView(tab){
  const position=groups.indexOf(g)+1;
  main.innerHTML=sectionHeading('第 '+pad(unit.id)+' 课　/　'+esc(g.name)+'　·　'+esc(g.scope),unit.title,unit.need,choices)+
   '<nav class="learn-neighbors row" aria-label="同模块课程">'+nearby+(learningPath.id==='base'?'':link(unitUrl(unit.id,idx+1),'显示全量课号','btn'))+'</nav>'+
+  unitPlan(unit)+
   '<div class="unit-layout"><section class="frame unit-article">'+
   '<div class="row spread"><h2>这一课解决什么</h2>'+badgeFor(unit)+'</div><p>'+esc(unit.why)+'</p>'+
   '<p class="learn-location"><strong>整体位置 · '+esc(where)+'</strong><br>'+esc(question)+'</p>'+

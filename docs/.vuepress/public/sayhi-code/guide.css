@@ -274,3 +274,7 @@ dialog::backdrop{background:#09272882;backdrop-filter:blur(3px)}
 .lab-row .line{flex:1;min-width:0;border-top:0}
 .lab-row>.tag{padding:7px 10px;background:var(--ink);color:#fff;white-space:nowrap}
 .lab-row>.tag:hover,.lab-row>.tag:focus-visible{background:var(--green)}
+.course-topics{padding:0 24px 0 58px;margin-bottom:18px}
+@media(max-width:680px){.course-topics{padding:0 12px 0 40px;margin-bottom:14px}}
+.reading .topic-heading{font-size:17px;margin:22px 0 6px}
+.reading .topic-heading:target,.reading #lesson-19:target{border-left:3px solid var(--green);padding-left:12px}

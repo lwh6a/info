@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>Agent 工程 · 从单体内核到运行时 · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css"></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'"><title>Agent 工程 · 从单体内核到运行时 · SayHi Code</title><link rel="icon" href="../../mark.svg"><link rel="stylesheet" href="../../guide.css?v=5535ff67b9"></head>
 <body><header class="top"><div class="wrap bar"><a class="logo" href="../../"><img src="../../mark.svg" width="34" height="34" alt="">SayHi Code</a><a class="label" href="../../#courses">返回课程地图 ↗</a></div></header>
 <main class="reading" id="top"><nav class="crumbs"><a href="../../">← 教程首页</a><a href="../../atlas/#guide/base">查看对应动图 ↗</a></nav><h1>Agent 工程 · 从单体内核到运行时</h1>
 <p><a href="../../atlas/#guide/base">课程地图</a>　·　<a href="../../atlas/#learn/01">从第 01 课开始</a>　·　<a href="../../atlas/#compare/loop">三个框架对照</a>　·　<a href="../../atlas/#kit/tool">Tool、Rules、Skill 样例</a>　·　<a href="../../atlas/#labs/base">SayHi Code 实战库</a></p>
@@ -209,10 +209,10 @@
 <td>一份带正例、反例和缺证状态的验收表</td>
 </tr>
 <tr>
-<td><a href="../../atlas/#learn/19">19 运行追踪、成本与模型选择</a></td>
+<td><a href="../../atlas/#learn/19">19 模型接入管理与运行追踪</a><br><a href="#lesson-19">四个专题 · 待实现</a></td>
 <td>P0</td>
-<td>任务变慢、变贵或中断了，怎么还原发生过什么？</td>
-<td>一条脱敏事件时间线和一份请求预算表</td>
+<td>同一个 Agent 怎样换模型？同一个模型怎样供不同的 Agent 使用？</td>
+<td>模型网关、Agent 兼容表、脱敏时间线与预算表</td>
 </tr>
 <tr>
 <td><a href="../../atlas/#learn/20">20 单机 Runtime 与失败恢复</a></td>
@@ -737,22 +737,31 @@ description: 订单状态为何变化、由谁写入或是否持久化时使用�
 <p><strong>产出</strong>　一份带正例、反例和缺证状态的验收表。</p>
 <p><strong>验收</strong>　即使两个 Reviewer 都同意，也能用一条独立事实否决错误结论。能讲清当前代码只检查了哪些证据。</p>
 <p><a href="../../atlas/#run/08/4/code">看报告引用核对</a>　·　<a href="../../atlas/#next/19">看回归评估设计</a></p>
-<h4><a href="../../atlas/#learn/19">19 运行追踪、成本与模型选择</a> · P0</h4>
-<p><strong>整体位置 · 追踪与验收</strong>　贯穿一次运行记录证据，结束后判断结果和成本是否达标。</p>
-<p><strong>任务变慢、变贵或中断了，怎么还原发生过什么？</strong>　先记录可关联的事实，再做预算和路由。模型输出的事后说明不能替代真实事件。</p>
-<ol>
-<li>区分任务、执行代次、模型回合、工具调用，保存各自标识与因果关系。</li>
-<li>记录耗时、用量和结果类别。原始正文、密钥和敏感参数避免进入追踪记录。</li>
-<li>请求前按预算和授权选择模型，完成后核对实际用量。重试与切换分别记账。</li>
-</ol>
-<p><strong>案例</strong>　J42 重试一次，模型请求多了一次。核对请求编号、缓存计量和工具回执，判断是否发生了额外的业务操作。</p>
+<h4 id="lesson-19"><a href="../../atlas/#learn/19">19 模型接入管理与运行追踪</a> · P0</h4>
+<blockquote><p><strong>课程规划 · 待实现</strong>　目前继续使用 CC Switch，学到第 19 课再实现自研模型网关（Model Gateway）。开发期间两种连接并存，常用组合验证通过后再切换。</p></blockquote>
+<p><strong>同一个 Agent 怎样换模型？同一个模型怎样供不同的 Agent 使用？</strong>　前者要把请求翻译成供应商能读懂的格式，后者还要适配各个 Agent 的配置和接口。用第 01 课的订单检索贯穿四个专题。</p>
+<p><a href="#lesson-19-1">19.1 供应商管理</a>　·　<a href="#lesson-19-2">19.2 协议适配</a>　·　<a href="#lesson-19-3">19.3 Agent 适配</a>　·　<a href="#lesson-19-4">19.4 模型治理</a></p>
+<h5 class="topic-heading" id="lesson-19-1">19.1 供应商管理</h5>
+<p><strong>怎样让 SayHi Code 独立直连？</strong>　先接入一个供应商，分别管理服务地址、凭据引用、套餐和默认模型。能查询模型列表时自动发现，否则允许手动登记。保留 CC Switch 作为可选连接。</p>
+<p><strong>验收</strong>　能选中自研连接，完成一次获准的普通对话，再手动切回 CC Switch。仅检查代理在线时不消耗模型额度。</p>
+<h5 class="topic-heading" id="lesson-19-2">19.2 协议适配</h5>
+<p><strong>两种接口能共用同一个搜索工具吗？</strong>　对照 OpenAI Chat Completions 与 Anthropic Messages，跟踪消息、工具声明、流式参数和结束原因。收到完整参数后，Agent 执行 <code>search_source("setStatus")</code>，将结果按调用编号配对，交给模型继续回答。</p>
+<p><strong>验收</strong>　在指定的检索样例中，能对照两次模型请求和一次真实搜索，指出第二次请求新增了哪些证据。只收到普通文字回复时，工具能力仍标为待验证。</p>
+<h5 class="topic-heading" id="lesson-19-3">19.3 Agent 适配</h5>
+<p><strong>哪些 Agent 能用哪种模型？</strong>　先选取 SayHi Code、Pi、Claude Code、Codex CLI 和常用供应商的实际组合。能直接配置的提供配置示例，需要协议转换的再接网关。把 Agent 版本、供应商、模型、接口和验证日期记在同一行。</p>
+<p><strong>验收</strong>　按组合分别记录普通对话、流式输出、工具调用与回填、取消和用量上报的结果。每项注明通过、受限、失败或待验证，附上脱敏依据。模型出现在列表中，只代表可以尝试接入。</p>
+<h5 class="topic-heading" id="lesson-19-4">19.4 模型治理</h5>
+<p><strong>任务变慢、变贵或中断了，怎么还原发生过什么？</strong>　按工具能力、授权范围和预算选择模型。用编号串起任务、执行代次、模型回合和工具调用，分别记录耗时、重试、切换及用量。区分本地估算、供应商上报和实际费用，缺失的用量标为未知。</p>
+<p><strong>验收</strong>　用三个场景核对时间线。遇到 400 时能查出请求发往哪个接口。遇到 429 时根据供应商的具体说明区分限速与额度耗尽。若第二次请求失败，能从工具回执判断搜索是否已执行。切换供应商前核对历史消息的外发授权。</p>
+<p><strong>回到源码</strong>　以下是现有框架的追踪与计量示例，供设计自研网关时参考。</p>
 <ul>
 <li><a href="../../atlas/#learn/19/1">订阅事件</a>　<code>pi-1.10.0/packages/agent/src/agent.ts#L276</code>。订阅返回解除监听的函数。展示进度与追踪记录可以从同一事件流获得。</li>
 <li><a href="../../atlas/#learn/19/2">记录模型选择</a>　<code>deepseek-harness/packages/session/session-telemetry/src/coordinator.ts#L185</code>。从请求头提取模型及推理配置。一次请求可以和任务身份、会话事件共同定位。</li>
 <li><a href="../../atlas/#learn/19/3">计量口径</a>　<code>deepseek-harness/packages/llm/token-meter/src/index.ts#L56</code>。不同用量字段需要按服务商口径去重。Token 统计和最终账单分开核对。</li>
 </ul>
-<p><strong>产出</strong>　一条脱敏事件时间线和一份请求预算表。</p>
-<p><strong>验收</strong>　能从记录区分一次提问、多次模型请求和多次工具动作。服务商没返回用量时标未知，不能填零。</p>
+<p><strong>本课产出</strong>　模型网关、Agent 兼容表、脱敏时间线与预算表。追踪记录只留必要的事件和用量，排除密钥、会话正文和敏感参数。</p>
+<p><strong>何时设为默认？</strong>　常用 Agent 与模型组合通过对话、流式输出和工具回填验证，取消与故障可以定位，并确认能手动切回 CC Switch。先在 SayHi Code 中独立使用，是否接入管理平台留到<a href="../../atlas/#learn/24">第 24 课</a>再决定。</p>
+<p><strong>先修内容</strong>　<a href="../../atlas/#learn/03">03 模型通信</a>　·　<a href="../../atlas/#learn/04">04 工具回填</a>　·　<a href="../../atlas/#learn/10">10 上下文预算</a>　·　<a href="../../atlas/#learn/15">15 插件装配</a>　·　<a href="../../atlas/#learn/18">18 回归评估</a></p>
 <p><a href="../../atlas/#next/14">看 J42 回放设计</a>　·　<a href="../../atlas/#next/21">看模型路由提案</a></p>
 <h4><a href="../../atlas/#learn/20">20 单机 Runtime 与失败恢复</a> · P0</h4>
 <p><strong>整体位置 · 跨运行管理</strong>　同一个任务需要多次执行、换机器或换角色时，谁保存进度、分配和接管？</p>
@@ -906,7 +915,7 @@ description: 订单状态为何变化、由谁写入或是否持久化时使用�
 </tr>
 <tr>
 <td><a href="../../atlas/#next/14">14 运行追踪与回放</a></td>
-<td><a href="../../atlas/#learn/19">19 运行追踪、成本与模型选择</a></td>
+<td><a href="../../atlas/#learn/19">19 模型接入管理与运行追踪</a></td>
 </tr>
 <tr>
 <td><a href="../../atlas/#next/15">15 工具级恢复与幂等</a></td>
@@ -934,7 +943,7 @@ description: 订单状态为何变化、由谁写入或是否持久化时使用�
 </tr>
 <tr>
 <td><a href="../../atlas/#next/21">21 模型路由与成本预算</a></td>
-<td><a href="../../atlas/#learn/03">03 模型通信与流式响应</a>、<a href="../../atlas/#learn/10">10 上下文预算与压缩</a>、<a href="../../atlas/#learn/19">19 运行追踪、成本与模型选择</a></td>
+<td><a href="../../atlas/#learn/03">03 模型通信与流式响应</a>、<a href="../../atlas/#learn/10">10 上下文预算与压缩</a>、<a href="../../atlas/#learn/19">19 模型接入管理与运行追踪</a></td>
 </tr>
 <tr>
 <td><a href="../../atlas/#next/22">22 接入 MCP 与 Skill</a></td>

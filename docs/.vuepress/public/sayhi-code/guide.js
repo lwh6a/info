@@ -8,6 +8,7 @@ const sections = {
 };
 const links = {
   lesson:unit => 'atlas/#learn/' + number(unit.id) + (unit.id === 1 ? '/1' : ''),
+  topic:(unit,i) => 'notes/map/#lesson-' + unit.id + '-' + (i+1),
   lab:lab => 'atlas/#run/' + number(lab.id),
   track:track => 'atlas/#pi/' + track.id + '/1'
 };
@@ -90,6 +91,13 @@ function courseRow(id, title, hint, badge, href) {
     '</span><strong>' + escapeHTML(title) + '</strong><span class="hint">' + escapeHTML(hint) +
     '</span><span class="tag">' + badge + '</span><span class="arrow">↗</span></a>';
 }
+function lessonRow(unit) {
+  const row = courseRow(unit.id,unit.title,unit.need,unit.id === 1 ? '精讲' : 'P'+unit.priority,links.lesson(unit));
+  if (!unit.topics) return row;
+  const items = unit.topics.map((title,i) =>
+    '<a href="' + links.topic(unit,i) + '">' + unit.id + '.' + (i+1) + ' ' + escapeHTML(title) + ' ↗</a>');
+  return row + '<nav class="pill-row course-topics" aria-label="第 ' + unit.id + ' 课专题规划">' + items.join('') + '</nav>';
+}
 function labRow(lab) {
   const id = number(lab.id);
   return '<div class="lab-row">' + courseRow(lab.id,lab.name,lab.need,'动图',links.lab(lab)) +
@@ -115,7 +123,7 @@ function courses(filter) {
     const units = catalog.units.filter(u => u.group === group.id && (filter !== 'core' || u.priority === 0));
     if (!units.length) continue;
     html += '<div class="group"><h2>' + group.id + '　' + group.name + '<small>' + group.scope + '</small></h2>' +
-      units.map(u => courseRow(u.id,u.title,u.need,u.id === 1 ? '精讲' : 'P'+u.priority,links.lesson(u))).join('') + '</div>';
+      units.map(lessonRow).join('') + '</div>';
   }
   return html;
 }
@@ -188,7 +196,9 @@ const searchIndex = [
   ['课程','第一课文字讲义','Agent Loop 最小闭环 search_source','notes/loop/'],
   ['课程','三个框架对照','Pi Deep Agents DeepSeek Harness','atlas/#compare/loop'],
   ['项目实战','13 个在线练习','浏览器 工作台 选择模型 对话','#courses/labs'],
-  ...catalog.units.map(u => ['第 '+number(u.id)+' 课',u.title,u.need+' '+catalog.groups.find(g=>g.id===u.group).scope,links.lesson(u)]),
+  ...catalog.units.map(u => ['第 '+number(u.id)+' 课',u.title,[u.need,u.keywords,catalog.groups.find(g=>g.id===u.group).scope].join(' '),links.lesson(u)]),
+  ...catalog.units.flatMap(u => (u.topics || []).map((title,i) =>
+    ['专题 '+u.id+'.'+(i+1),title,u.title,links.topic(u,i)])),
   ...catalog.labs.map(l => ['实战 '+number(l.id),l.name,l.need,links.lab(l)]),
   ...catalog.tracks.map(t => ['Pi 运行专题',t.label,t.name,links.track(t)]),
   ...Object.entries(sections).flatMap(([key,s]) => s.items.map(item => [
