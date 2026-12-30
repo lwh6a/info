@@ -252,3 +252,21 @@ dialog::backdrop{background:#09272882;backdrop-filter:blur(3px)}
 }
 #step-link{display:inline-flex;align-items:center;gap:.7em;color:var(--lime);font-size:13px}
 #step-link:hover,#step-link:focus-visible{text-decoration:underline;text-underline-offset:4px}
+.top-actions,.code-console{display:flex;align-items:center;gap:10px;white-space:nowrap}
+.code-console{background:var(--ink);color:#fff;font-size:14px;font-weight:620;padding:0 14px;border-radius:9px;height:42px;gap:7px}
+.code-console:hover,.code-console:focus-visible{background:var(--green);color:white}
+.code-console svg{fill:none;stroke:var(--lime);stroke-width:1.9;stroke-linecap:round;width:16px}
+@media(max-width:1090px){
+ .bar{gap:14px}
+ #tabs{gap:16px}
+ #find kbd{display:none}
+}
+@media(max-width:920px){
+ #find span{display:none}
+ .top-actions{gap:7px}
+ .code-console{height:36px;padding:0 10px;font-size:13px}
+ #find{padding:8px}
+ #tabs a{font-size:14px}
+}
+@media(max-width:770px){.bar{gap:0}#tabs a{font-size:clamp(12px,3.42vw,14px)}}
+@media(max-width:365px){.code-console svg{display:none}.logo{gap:5px;font-size:17px}.code-console{padding:0 7px}}

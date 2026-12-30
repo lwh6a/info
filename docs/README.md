@@ -38,6 +38,7 @@ sidebar: false
         </a>
       </nav>
       <div class="hero-links">
+        <a href="https://console.lwh6a.com/code/" target="_blank" rel="noopener noreferrer" title="登录后查看自己的会话与运行进度">SayHi Code 工作台 ↗</a>
         <a href="https://github.com/lwh6a" target="_blank" rel="noopener">GitHub ↗</a>
         <a href="https://gitee.com/liuhaoyun" target="_blank" rel="noopener">码云 ↗</a>
         <a href="https://blog.csdn.net/weixin_42321499" target="_blank" rel="noopener">CSDN ↗</a>
