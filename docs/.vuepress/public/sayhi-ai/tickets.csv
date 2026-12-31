@@ -1,4 +1,9 @@
 ﻿工单编号,组别,创建日期（北京时间）,工作内容,原单状态,已归档,本单执行 Token,本单调度 Token,未上报条数,已同意补丁短摘要,文件数,新增行,删除行,所在组相关公开提交,公开详情
+SH-21,Hub、文档更新,2026-12-31,Hub、文档更新,已同意,否,2509967,,0,e4026df17b0e,5,521,12,https://github.com/lwh6a/sayhi-ai/commit/155f1164340c0ffe209396dfc83bd5d8edce05fa,https://lwh6a.com/sayhi-ai/#tickets/SH-21
+SH-20,项目源码更新,2026-12-31,项目源码更新,已同意,否,5567427,,0,1fcf07fc304b,2,634,0,https://github.com/lwh6a/sayhi-ai/commit/cd8e66a5920bd1d6b422dbfcfa2f61944b46d8a2,https://lwh6a.com/sayhi-ai/#tickets/SH-20
+SH-19,Hub、文档更新,2026-12-31,Hub、文档更新,已同意,否,5210208,,0,507397e14827,4,1069,0,https://github.com/lwh6a/sayhi-ai/commit/cf13cddbd924d28fbed9fe6c48e946021ebe5a77,https://lwh6a.com/sayhi-ai/#tickets/SH-19
+SH-18,CLI、文档更新,2026-12-31,CLI、文档更新,已同意,否,2571419,,0,0ca6772e4d60,2,244,47,https://github.com/lwh6a/sayhi-ai/commit/90a6786cccf97456fe9ec23cae05341dc72df449,https://lwh6a.com/sayhi-ai/#tickets/SH-18
+SH-17,Hub、CLI、文档更新,2026-12-31,Hub、CLI、文档更新,已同意,否,1374784,,0,6ba0401812c9,3,33,3,https://github.com/lwh6a/sayhi-ai/commit/0dee3e6ff3c555eb5b8b3eb48a46b06a49ca87ce,https://lwh6a.com/sayhi-ai/#tickets/SH-17
 SH-16,Hub、CLI、文档更新,2026-12-31,Hub、CLI、文档更新,已同意,否,7161461,,1,001e09214c68,7,538,83,https://github.com/lwh6a/sayhi-ai/commit/4fa889626ffef240fc3fcc8e986b0897d85d3fe6,https://lwh6a.com/sayhi-ai/#tickets/SH-16
 SH-09,发布进度和 PR 跟踪,2026-12-30,发布进度和 PR 跟踪,已同意,否,9727949,,0,fd17a7af86eb,6,4623,7,https://github.com/lwh6a/sayhi-ai/commit/6e29df47d7edc9fd2b196f88104ee60e7f1141bc,https://lwh6a.com/sayhi-ai/#tickets/SH-09
 SH-08,审批后的合入条件,2026-12-30,审批后的合入条件,已同意,否,8594213,,0,c0ab23e931c7,7,4318,6,https://github.com/lwh6a/sayhi-ai/commit/92a0ee75d00b3b5ba8c7c295a4e916046fac613a,https://lwh6a.com/sayhi-ai/#tickets/SH-08

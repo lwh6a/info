@@ -1,6 +1,234 @@
 // 已核验的公开交付与历史档案 · 日期均为北京时间。
 export const archive = [
   {
+    "id": "SH-21",
+    "title": "Hub、文档更新",
+    "tag": "交付",
+    "impact": "本次更新涉及Hub、文档。逐项核对版本说明、改动范围和本单用量。",
+    "change": "涉及Hub、文档，共 5 个文件。公开提交与审批版本逐文件一致。",
+    "guide": "site",
+    "items": [
+      {
+        "id": "SH-21",
+        "text": "Hub、文档更新",
+        "date": "2026-12-31",
+        "state": "已同意",
+        "work": 2509967,
+        "patch": "e4026df17b0e",
+        "diff": [
+          5,
+          521,
+          12
+        ]
+      }
+    ],
+    "commit": "155f1164340c0ffe209396dfc83bd5d8edce05fa",
+    "files": [
+      [
+        "文档 · 文档 1",
+        39,
+        0,
+        "summary"
+      ],
+      [
+        "Hub · Java 2",
+        240,
+        0,
+        "summary"
+      ],
+      [
+        "Hub · Java 3",
+        89,
+        0,
+        "summary"
+      ],
+      [
+        "sayhi-agent-hub/src/main/java/dev/sayhi/agent/hub/external/ExternalAutonomyService.java",
+        142,
+        12
+      ],
+      [
+        "sayhi-agent-hub/src/main/java/dev/sayhi/agent/hub/external/ExternalHubController.java",
+        11,
+        0
+      ]
+    ],
+    "release": "2026-12-31"
+  },
+  {
+    "id": "SH-20",
+    "title": "项目源码更新",
+    "tag": "交付",
+    "impact": "本次更新涉及项目源码。逐项核对版本说明、改动范围和本单用量。",
+    "change": "涉及项目代码，共 2 个文件。公开提交与审批版本逐文件一致。",
+    "guide": "site",
+    "items": [
+      {
+        "id": "SH-20",
+        "text": "项目源码更新",
+        "date": "2026-12-31",
+        "state": "已同意",
+        "work": 5567427,
+        "patch": "1fcf07fc304b",
+        "diff": [
+          2,
+          634,
+          0
+        ]
+      }
+    ],
+    "commit": "cd8e66a5920bd1d6b422dbfcfa2f61944b46d8a2",
+    "files": [
+      [
+        "项目 · 文档 1",
+        84,
+        0,
+        "summary"
+      ],
+      [
+        "项目 · 文件 2",
+        550,
+        0,
+        "summary"
+      ]
+    ],
+    "release": "2026-12-31"
+  },
+  {
+    "id": "SH-19",
+    "title": "Hub、文档更新",
+    "tag": "交付",
+    "impact": "本次更新涉及Hub、文档。逐项核对版本说明、改动范围和本单用量。",
+    "change": "涉及Hub、文档，共 4 个文件。公开提交与审批版本逐文件一致。",
+    "guide": "site",
+    "items": [
+      {
+        "id": "SH-19",
+        "text": "Hub、文档更新",
+        "date": "2026-12-31",
+        "state": "已同意",
+        "work": 5210208,
+        "patch": "507397e14827",
+        "diff": [
+          4,
+          1069,
+          0
+        ]
+      }
+    ],
+    "commit": "cf13cddbd924d28fbed9fe6c48e946021ebe5a77",
+    "files": [
+      [
+        "文档 · 文档 1",
+        79,
+        0,
+        "summary"
+      ],
+      [
+        "Hub · Java 2",
+        145,
+        0,
+        "summary"
+      ],
+      [
+        "Hub · Java 3",
+        41,
+        0,
+        "summary"
+      ],
+      [
+        "Hub · Java 4",
+        804,
+        0,
+        "summary"
+      ]
+    ],
+    "release": "2026-12-31"
+  },
+  {
+    "id": "SH-18",
+    "title": "CLI、文档更新",
+    "tag": "交付",
+    "impact": "本次更新涉及CLI、文档。逐项核对版本说明、改动范围和本单用量。",
+    "change": "涉及CLI、文档，共 2 个文件。公开提交与审批版本逐文件一致。",
+    "guide": "site",
+    "items": [
+      {
+        "id": "SH-18",
+        "text": "CLI、文档更新",
+        "date": "2026-12-31",
+        "state": "已同意",
+        "work": 2571419,
+        "patch": "0ca6772e4d60",
+        "diff": [
+          2,
+          244,
+          47
+        ]
+      }
+    ],
+    "commit": "90a6786cccf97456fe9ec23cae05341dc72df449",
+    "files": [
+      [
+        "文档 · 文档 1",
+        34,
+        0,
+        "summary"
+      ],
+      [
+        "CLI · TypeScript 2",
+        210,
+        47,
+        "summary"
+      ]
+    ],
+    "release": "2026-12-31"
+  },
+  {
+    "id": "SH-17",
+    "title": "Hub、CLI、文档更新",
+    "tag": "交付",
+    "impact": "本次更新涉及Hub、CLI、文档。逐项核对版本说明、改动范围和本单用量。",
+    "change": "涉及Hub、CLI、文档，共 3 个文件。公开提交与审批版本逐文件一致。",
+    "guide": "site",
+    "items": [
+      {
+        "id": "SH-17",
+        "text": "Hub、CLI、文档更新",
+        "date": "2026-12-31",
+        "state": "已同意",
+        "work": 1374784,
+        "patch": "6ba0401812c9",
+        "diff": [
+          3,
+          33,
+          3
+        ]
+      }
+    ],
+    "commit": "0dee3e6ff3c555eb5b8b3eb48a46b06a49ca87ce",
+    "files": [
+      [
+        "文档 · 文档 1",
+        16,
+        1,
+        "summary"
+      ],
+      [
+        "sayhi-agent-cli/cli.mts",
+        3,
+        0
+      ],
+      [
+        "Hub · Java 3",
+        14,
+        2,
+        "summary"
+      ]
+    ],
+    "release": "2026-12-31"
+  },
+  {
     "id": "SH-16",
     "title": "Hub、CLI、文档更新",
     "tag": "交付",

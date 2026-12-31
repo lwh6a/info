@@ -919,3 +919,84 @@ Hub 在隔离工作区准备好后，从 Git 基线筛选相关源码路径，�
 
 [查看 SH-16 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/4fa889626ffef240fc3fcc8e986b0897d85d3fe6)
 [查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/4fa889626ffef240fc3fcc8e986b0897d85d3fe6/README.md)
+
+## 33 SH-17 · Hub、CLI、文档更新
+
+本次更新涉及Hub、CLI、文档。逐项核对版本说明、改动范围和本单用量。
+
+### 使用与核对
+
+- Hub。按第 2 章构建。确认没有执行中的任务，再用原项目标识和数据目录启动新版本。
+- CLI。沿用第 11 章的 CLI 路径，在项目根目录先执行 `node "$CLI" --help` 核对命令。
+- 文档。打开下方代码变更，对照本版本文档核对命令及适用环境。
+
+### 版本依据
+
+2026-12-31 · `0dee3e6` · 3 个文件，新增 33 行，删除 3 行。
+
+[查看 SH-17 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/0dee3e6ff3c555eb5b8b3eb48a46b06a49ca87ce)
+[查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/0dee3e6ff3c555eb5b8b3eb48a46b06a49ca87ce/README.md)
+
+## 34 SH-18 · CLI、文档更新
+
+本次更新涉及CLI、文档。逐项核对版本说明、改动范围和本单用量。
+
+### 使用与核对
+
+- CLI。沿用第 11 章的 CLI 路径，在项目根目录先执行 `node "$CLI" --help` 核对命令。
+- 文档。打开下方代码变更，对照本版本文档核对命令及适用环境。
+
+### 版本依据
+
+2026-12-31 · `90a6786` · 2 个文件，新增 244 行，删除 47 行。
+
+[查看 SH-18 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/90a6786cccf97456fe9ec23cae05341dc72df449)
+[查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/90a6786cccf97456fe9ec23cae05341dc72df449/README.md)
+
+## 35 SH-19 · Hub、文档更新
+
+本次更新涉及Hub、文档。逐项核对版本说明、改动范围和本单用量。
+
+### 使用与核对
+
+- Hub。按第 2 章构建。确认没有执行中的任务，再用原项目标识和数据目录启动新版本。
+- 文档。打开下方代码变更，对照本版本文档核对命令及适用环境。
+
+### 版本依据
+
+2026-12-31 · `cf13cdd` · 4 个文件，新增 1,069 行，删除 0 行。
+
+[查看 SH-19 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/cf13cddbd924d28fbed9fe6c48e946021ebe5a77)
+[查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/cf13cddbd924d28fbed9fe6c48e946021ebe5a77/README.md)
+
+## 36 SH-20 · 项目源码更新
+
+本次更新涉及项目源码。逐项核对版本说明、改动范围和本单用量。
+
+### 使用与核对
+
+- 先查看本版本文件差异，在隔离目录按第 2 章准备环境，核对配置后再启动。
+- 差异涉及 `SAYHI_HUB_PORT`。确认监听端口空闲，浏览器和 CLI 使用同一个端口。
+
+### 版本依据
+
+2026-12-31 · `cd8e66a` · 2 个文件，新增 634 行，删除 0 行。
+
+[查看 SH-20 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/cd8e66a5920bd1d6b422dbfcfa2f61944b46d8a2)
+[查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/cd8e66a5920bd1d6b422dbfcfa2f61944b46d8a2/README.md)
+
+## 37 SH-21 · Hub、文档更新
+
+本次更新涉及Hub、文档。逐项核对版本说明、改动范围和本单用量。
+
+### 使用与核对
+
+- Hub。按第 2 章构建。确认没有执行中的任务，再用原项目标识和数据目录启动新版本。
+- 文档。打开下方代码变更，对照本版本文档核对命令及适用环境。
+
+### 版本依据
+
+2026-12-31 · `155f116` · 5 个文件，新增 521 行，删除 12 行。
+
+[查看 SH-21 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/155f1164340c0ffe209396dfc83bd5d8edce05fa)
+[查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/155f1164340c0ffe209396dfc83bd5d8edce05fa/README.md)
