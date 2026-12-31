@@ -1,6 +1,71 @@
 // 已核验的公开交付与历史档案 · 日期均为北京时间。
 export const archive = [
   {
+    "id": "SH-16",
+    "title": "Hub、CLI、文档更新",
+    "tag": "交付",
+    "impact": "本次更新涉及Hub、CLI、文档。逐项核对版本说明、改动范围和本单用量。",
+    "change": "涉及Hub、CLI、文档，共 7 个文件。公开提交与审批版本逐文件一致。",
+    "guide": "site",
+    "items": [
+      {
+        "id": "SH-16",
+        "text": "Hub、CLI、文档更新",
+        "date": "2026-12-31",
+        "state": "已同意",
+        "work": 7161461,
+        "unknown": 1,
+        "patch": "001e09214c68",
+        "diff": [
+          7,
+          538,
+          83
+        ]
+      }
+    ],
+    "commit": "4fa889626ffef240fc3fcc8e986b0897d85d3fe6",
+    "files": [
+      [
+        "文档 · 文档 1",
+        58,
+        0,
+        "summary"
+      ],
+      [
+        "sayhi-agent-cli/adapters.mts",
+        142,
+        37
+      ],
+      [
+        "sayhi-agent-cli/cli.mts",
+        24,
+        1
+      ],
+      [
+        "sayhi-agent-cli/node.mts",
+        8,
+        1
+      ],
+      [
+        "Hub · Java 5",
+        111,
+        0,
+        "summary"
+      ],
+      [
+        "sayhi-agent-hub/src/main/java/dev/sayhi/agent/hub/external/ExternalAutonomyService.java",
+        179,
+        44
+      ],
+      [
+        "sayhi-agent-hub/src/main/java/dev/sayhi/agent/hub/external/ExternalRecoveryEvaluator.java",
+        16,
+        0
+      ]
+    ],
+    "release": "2026-12-31"
+  },
+  {
     "id": "SH-09",
     "title": "发布进度和 PR 跟踪",
     "tag": "交付",

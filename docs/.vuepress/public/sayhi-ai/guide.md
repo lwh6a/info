@@ -901,3 +901,21 @@ Hub 在隔离工作区准备好后，从 Git 基线筛选相关源码路径，�
 
 [查看 SH-09 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/6e29df47d7edc9fd2b196f88104ee60e7f1141bc)
 [查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/6e29df47d7edc9fd2b196f88104ee60e7f1141bc/README.md)
+
+## 32 SH-16 · Hub、CLI、文档更新
+
+本次更新涉及Hub、CLI、文档。逐项核对版本说明、改动范围和本单用量。
+
+### 使用与核对
+
+- Hub。按第 2 章构建。确认没有执行中的任务，再用原项目标识和数据目录启动新版本。
+- CLI。沿用第 11 章的 CLI 路径，在项目根目录先执行 `node "$CLI" --help` 核对命令。
+- 文档。打开下方代码变更，对照本版本文档核对命令及适用环境。
+- 差异涉及 `SAYHI_EXTERNAL_DIR`。使用仓库外的私有工单目录。
+
+### 版本依据
+
+2026-12-31 · `4fa8896` · 7 个文件，新增 538 行，删除 83 行。
+
+[查看 SH-16 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/4fa889626ffef240fc3fcc8e986b0897d85d3fe6)
+[查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/4fa889626ffef240fc3fcc8e986b0897d85d3fe6/README.md)
