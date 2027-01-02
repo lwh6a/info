@@ -1083,20 +1083,82 @@ Hub 在隔离工作区准备好后，从 Git 基线筛选相关源码路径，�
 [查看 SH-26 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/7450277dd2b54b26007487501bb5a8d117bc1def)
 [查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/7450277dd2b54b26007487501bb5a8d117bc1def/README.md)
 
-## 43 SH-28 · Web 工作台、Hub、CLI、文档更新
+## 43 SH-28 · 每次派发的模型与权限快照
 
-本次更新涉及Web 工作台、Hub、CLI、文档。逐项核对版本说明、改动范围和本单用量。
+在同一张工单里对比每轮自主派发的请求模型、实际回报模型、工具权限和 Git 基线。
 
 ### 使用与核对
 
-- Web 工作台。按第 11 章打开本机工作台，刷新页面后在原工单核对视图和数据。
-- Hub。按第 2 章构建。确认没有执行中的任务，再用原项目标识和数据目录启动新版本。
-- CLI。沿用第 11 章的 CLI 路径，在项目根目录先执行 `node "$CLI" --help` 核对命令。
-- 文档。打开下方代码变更，对照本版本文档核对命令及适用环境。
+- 打开本机工单，在「用量与阶段明细」里展开「每次派发的配置与实际模型」，对照同阶段前后两次记录。
+- 历史尝试缺少快照时保留未知值。只查看配置不会发起新调用。
 
 ### 版本依据
 
 2027-01-02 · `561c130` · 7 个文件，新增 211 行，删除 0 行。
 
 [查看 SH-28 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/561c130d9fc2eb3b827fda9bcd1359f6da6dbfca)
-[查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/561c130d9fc2eb3b827fda9bcd1359f6da6dbfca/README.md)
+[查看配置与操作说明](https://github.com/lwh6a/sayhi-ai/blob/561c130d9fc2eb3b827fda9bcd1359f6da6dbfca/docs/sh-28-agent-snapshots.md)
+
+## 44 SH-29 · 实时事件与断线续传
+
+本机工作台通过 SSE 接收进度通知，断线时继续增量刷新，恢复后从同一工单的游标接续。
+
+### 使用与核对
+
+- 打开本机工单，在「执行经过」标题旁查看连接状态。切换工单时，旧工单的连接会释放。
+- 网络恢复后查看时间线和用量明细。进度通知只触发详情查询，用量按原始事件汇总一次。
+
+### 版本依据
+
+2027-01-02 · `e0b3580` · 5 个文件，新增 335 行，删除 11 行。
+
+[查看 SH-29 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/e0b358073ffeb6870699a285de6b4c844346f72a)
+[查看配置与操作说明](https://github.com/lwh6a/sayhi-ai/blob/e0b358073ffeb6870699a285de6b4c844346f72a/docs/sh-29-event-stream.md)
+
+## 45 SH-30 · 单次工具调用授权
+
+分别控制创建隔离工作区和采集差异两项操作。授权仅对当前调用有效，代码审批与发布仍需单独确认。
+
+### 使用与核对
+
+- 在受信任的 Hub 配置里，分别为 `sayhi.hub.autonomy.prepare-permission` 和 `sayhi.hub.autonomy.collect-permission` 选择 `allow`、`ask` 或 `deny`。默认保留 `allow`。
+- 选择 `ask` 后，在本机工单「工具授权」核对目标和动作。申请过期或目标变化后，需要重新申请。授权范围不包括第三方 CLI 内部的每一次文件操作。
+
+### 版本依据
+
+2027-01-02 · `03b98b0` · 7 个文件，新增 540 行，删除 1 行。
+
+[查看 SH-30 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/03b98b0ad9bfe8cb59caed974456925e31eb4146)
+[查看配置与操作说明](https://github.com/lwh6a/sayhi-ai/blob/03b98b0ad9bfe8cb59caed974456925e31eb4146/docs/sh-30-tool-approval.md)
+
+## 46 SH-31 · 工单与执行环境绑定
+
+在派发前核对执行环境、Git 基线和隔离工作区，重启或切换模型时沿用原绑定。
+
+### 使用与核对
+
+- 在本机工单展开「执行环境与工单绑定」。未配置时使用本机。指定环境时，在 `sayhi.hub.autonomy.environments` 中按项目设置 `selections` 和 `profiles`。
+- 环境未接入、停用或能力不符时会暂停。远程服务器、另一台 Mac 和云沙箱仅提供就绪状态说明，当前未开放远程执行。
+
+### 版本依据
+
+2027-01-02 · `1edee20` · 8 个文件，新增 436 行，删除 4 行。
+
+[查看 SH-31 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/1edee20fa5135fce1c49078270ab161c11ed936d)
+[查看配置与操作说明](https://github.com/lwh6a/sayhi-ai/blob/1edee20fa5135fce1c49078270ab161c11ed936d/docs/sh-31-environments.md)
+
+## 47 SH-27 · 工单现在由谁处理
+
+收件箱和详情显示当前执行阶段、停止原因和下一步。接手复核时，历史限额记录仍保留在时间线里。
+
+### 使用与核对
+
+- 打开一张有过模型切换或修订的工单，先看收件箱的状态，再进入详情核对下一步和对应的执行端。
+- 「排队中」表示等待可用的执行位置。「待核对原会话」表示无法确认本次执行，先查看原生回执，再决定是否重试。
+
+### 版本依据
+
+2027-01-02 · `501dfe4` · 8 个文件，新增 498 行，删除 427 行。
+
+[查看 SH-27 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/501dfe40d6a0a1cb184e8f2b5b1a3f6a7a3083fb)
+[查看配置与操作说明](https://github.com/lwh6a/sayhi-ai/blob/501dfe40d6a0a1cb184e8f2b5b1a3f6a7a3083fb/docs/sh-27-run-status.md)

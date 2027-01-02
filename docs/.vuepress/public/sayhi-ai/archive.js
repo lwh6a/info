@@ -1,16 +1,275 @@
 // 已核验的公开交付与历史档案 · 日期均为北京时间。
 export const archive = [
   {
+    "id": "SH-27",
+    "title": "工单现在由谁处理",
+    "tag": "进度",
+    "impact": "收件箱和详情显示当前执行阶段、停止原因和下一步。接手复核时，历史限额记录仍保留在时间线里。",
+    "change": "本次修改涉及Web 工作台、Hub、文档。已核对审批补丁、独立复核回执和合入后的文件。",
+    "guide": "site",
+    "items": [
+      {
+        "id": "SH-27",
+        "text": "工单现在由谁处理",
+        "date": "2027-01-01",
+        "state": "已同意",
+        "work": 409383,
+        "unknown": 1,
+        "patch": "30486609a49b",
+        "diff": [
+          8,
+          498,
+          427
+        ]
+      }
+    ],
+    "commit": "501dfe40d6a0a1cb184e8f2b5b1a3f6a7a3083fb",
+    "files": [
+      [
+        "文档 · 文档 1",
+        21,
+        0,
+        "summary"
+      ],
+      [
+        "sayhi-agent-hub/src/main/java/dev/sayhi/agent/hub/external/ExternalAutonomyService.java",
+        6,
+        12
+      ],
+      [
+        "sayhi-agent-hub/src/main/java/dev/sayhi/agent/hub/external/ExternalHubModels.java",
+        30,
+        6
+      ],
+      [
+        "sayhi-agent-hub/src/main/java/dev/sayhi/agent/hub/external/ExternalHubService.java",
+        386,
+        169
+      ],
+      [
+        "sayhi-agent-hub/src/main/java/dev/sayhi/agent/hub/external/ExternalQueueService.java",
+        2,
+        2
+      ],
+      [
+        "sayhi-agent-web/src/main/resources/static/external-atlas-data.js",
+        2,
+        1
+      ],
+      [
+        "sayhi-agent-web/src/main/resources/static/external-inbox.js",
+        21,
+        61
+      ],
+      [
+        "sayhi-agent-web/src/main/resources/static/external.js",
+        30,
+        176
+      ]
+    ],
+    "release": "2027-01-02"
+  },
+  {
+    "id": "SH-31",
+    "title": "工单与执行环境绑定",
+    "tag": "环境",
+    "impact": "在派发前核对执行环境、Git 基线和隔离工作区，重启或切换模型时沿用原绑定。",
+    "change": "本次修改涉及Web 工作台、Hub、CLI、文档。已核对审批补丁、独立复核回执和合入后的文件。",
+    "guide": "site",
+    "items": [
+      {
+        "id": "SH-31",
+        "text": "工单与执行环境绑定",
+        "date": "2027-01-02",
+        "state": "已同意",
+        "work": 267101,
+        "unknown": 2,
+        "patch": "9307dad5b2cc",
+        "diff": [
+          8,
+          436,
+          4
+        ]
+      }
+    ],
+    "commit": "1edee20fa5135fce1c49078270ab161c11ed936d",
+    "files": [
+      [
+        "文档 · 文档 1",
+        43,
+        0,
+        "summary"
+      ],
+      [
+        "sayhi-agent-cli/autonomy.mts",
+        5,
+        1
+      ],
+      [
+        "sayhi-agent-cli/cli.mts",
+        5,
+        1
+      ],
+      [
+        "sayhi-agent-hub/src/main/java/dev/sayhi/agent/hub/external/ExternalAutonomyService.java",
+        48,
+        2
+      ],
+      [
+        "Hub · Java 5",
+        248,
+        0,
+        "summary"
+      ],
+      [
+        "sayhi-agent-hub/src/main/java/dev/sayhi/agent/hub/external/ExternalHubController.java",
+        9,
+        0
+      ],
+      [
+        "sayhi-agent-web/src/main/resources/static/external.html",
+        10,
+        0
+      ],
+      [
+        "sayhi-agent-web/src/main/resources/static/external.js",
+        68,
+        0
+      ]
+    ],
+    "release": "2027-01-02"
+  },
+  {
+    "id": "SH-30",
+    "title": "单次工具调用授权",
+    "tag": "审批",
+    "impact": "分别控制创建隔离工作区和采集差异两项操作。授权仅对当前调用有效，代码审批与发布仍需单独确认。",
+    "change": "本次修改涉及Web 工作台、Hub、CLI、文档。已核对审批补丁、独立复核回执和合入后的文件。",
+    "guide": "site",
+    "items": [
+      {
+        "id": "SH-30",
+        "text": "单次工具调用授权",
+        "date": "2027-01-02",
+        "state": "已同意",
+        "work": 215924,
+        "unknown": 2,
+        "patch": "7a319ae1b8c9",
+        "diff": [
+          7,
+          540,
+          1
+        ]
+      }
+    ],
+    "commit": "03b98b0ad9bfe8cb59caed974456925e31eb4146",
+    "files": [
+      [
+        "文档 · 文档 1",
+        14,
+        0,
+        "summary"
+      ],
+      [
+        "sayhi-agent-cli/autonomy.mts",
+        14,
+        0
+      ],
+      [
+        "sayhi-agent-hub/src/main/java/dev/sayhi/agent/hub/external/ExternalAutonomyService.java",
+        221,
+        1
+      ],
+      [
+        "sayhi-agent-hub/src/main/java/dev/sayhi/agent/hub/external/ExternalHubController.java",
+        22,
+        0
+      ],
+      [
+        "Hub · Java 5",
+        155,
+        0,
+        "summary"
+      ],
+      [
+        "sayhi-agent-web/src/main/resources/static/external.html",
+        5,
+        0
+      ],
+      [
+        "sayhi-agent-web/src/main/resources/static/external.js",
+        109,
+        0
+      ]
+    ],
+    "release": "2027-01-02"
+  },
+  {
+    "id": "SH-29",
+    "title": "实时事件与断线续传",
+    "tag": "进度",
+    "impact": "本机工作台通过 SSE 接收进度通知，断线时继续增量刷新，恢复后从同一工单的游标接续。",
+    "change": "本次修改涉及Web 工作台、Hub、文档。已核对审批补丁、独立复核回执和合入后的文件。",
+    "guide": "site",
+    "items": [
+      {
+        "id": "SH-29",
+        "text": "实时事件与断线续传",
+        "date": "2027-01-02",
+        "state": "已同意",
+        "work": 1737334,
+        "unknown": 2,
+        "patch": "e9ea857ca1c2",
+        "diff": [
+          5,
+          335,
+          11
+        ]
+      }
+    ],
+    "commit": "e0b358073ffeb6870699a285de6b4c844346f72a",
+    "files": [
+      [
+        "文档 · 文档 1",
+        9,
+        0,
+        "summary"
+      ],
+      [
+        "Hub · Java 2",
+        162,
+        0,
+        "summary"
+      ],
+      [
+        "sayhi-agent-hub/src/main/java/dev/sayhi/agent/hub/external/ExternalHubController.java",
+        1,
+        1
+      ],
+      [
+        "sayhi-agent-hub/src/main/java/dev/sayhi/agent/hub/external/ExternalHubService.java",
+        65,
+        9
+      ],
+      [
+        "sayhi-agent-web/src/main/resources/static/external.js",
+        98,
+        1
+      ]
+    ],
+    "release": "2027-01-02"
+  },
+  {
     "id": "SH-28",
-    "title": "Web 工作台、Hub、CLI、文档更新",
-    "tag": "交付",
-    "impact": "本次更新涉及Web 工作台、Hub、CLI、文档。逐项核对版本说明、改动范围和本单用量。",
-    "change": "涉及Web 工作台、Hub、CLI、文档，共 7 个文件。公开提交与审批版本逐文件一致。",
+    "title": "每次派发的模型与权限快照",
+    "tag": "配置",
+    "impact": "在同一张工单里对比每轮自主派发的请求模型、实际回报模型、工具权限和 Git 基线。",
+    "change": "本次修改涉及Web 工作台、Hub、CLI、文档。已核对审批补丁、独立复核回执和合入后的文件。",
     "guide": "site",
     "items": [
       {
         "id": "SH-28",
-        "text": "Web 工作台、Hub、CLI、文档更新",
+        "text": "每次派发的模型与权限快照",
         "date": "2027-01-01",
         "state": "已同意",
         "work": 912199,
