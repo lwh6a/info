@@ -1,4 +1,9 @@
 ﻿工单编号,组别,创建日期（北京时间）,工作内容,原单状态,已归档,本单执行 Token,本单调度 Token,未上报条数,已同意补丁短摘要,文件数,新增行,删除行,所在组相关公开提交,公开详情
+SH-36,部署、文档更新,2027-01-02,部署、文档更新,已同意,否,400960,,4,b8950e493eb9,3,198,0,https://github.com/lwh6a/sayhi-ai/commit/26d47b02e5c0f0420959b264e595a06c652244e1,https://lwh6a.com/sayhi-ai/#tickets/SH-36
+SH-35,部署、文档更新,2027-01-02,部署、文档更新,已同意,否,1764174,,3,f6bc0cb81899,3,460,0,https://github.com/lwh6a/sayhi-ai/commit/8803245a370bf3ccd584b37c22b7da7bf9961bc2,https://lwh6a.com/sayhi-ai/#tickets/SH-35
+SH-34,部署、文档更新,2027-01-02,部署、文档更新,已同意,否,225584,,2,196da8fff36b,2,91,0,https://github.com/lwh6a/sayhi-ai/commit/6dc7a4974679ccef220e6041d20f4940c38ee44c,https://lwh6a.com/sayhi-ai/#tickets/SH-34
+SH-33,部署、文档更新,2027-01-02,部署、文档更新,已同意,否,351707,,3,8848221e6497,3,140,0,https://github.com/lwh6a/sayhi-ai/commit/18b662f95bc2b4352dba07ff964dbb926326ae2b,https://lwh6a.com/sayhi-ai/#tickets/SH-33
+SH-32,部署、文档更新,2027-01-02,部署、文档更新,已同意,否,358555,,1,53aabedab10a,3,225,0,https://github.com/lwh6a/sayhi-ai/commit/c0dd1a725b3b3ecb8f4ac7b59296c96e61dbbcf1,https://lwh6a.com/sayhi-ai/#tickets/SH-32
 SH-27,工单现在由谁处理,2027-01-01,工单现在由谁处理,已同意,否,409383,,1,30486609a49b,8,498,427,https://github.com/lwh6a/sayhi-ai/commit/501dfe40d6a0a1cb184e8f2b5b1a3f6a7a3083fb,https://lwh6a.com/sayhi-ai/#tickets/SH-27
 SH-31,工单与执行环境绑定,2027-01-02,工单与执行环境绑定,已同意,否,267101,,2,9307dad5b2cc,8,436,4,https://github.com/lwh6a/sayhi-ai/commit/1edee20fa5135fce1c49078270ab161c11ed936d,https://lwh6a.com/sayhi-ai/#tickets/SH-31
 SH-30,单次工具调用授权,2027-01-02,单次工具调用授权,已同意,否,215924,,2,7a319ae1b8c9,7,540,1,https://github.com/lwh6a/sayhi-ai/commit/03b98b0ad9bfe8cb59caed974456925e31eb4146,https://lwh6a.com/sayhi-ai/#tickets/SH-30

@@ -1162,3 +1162,86 @@ Hub 在隔离工作区准备好后，从 Git 基线筛选相关源码路径，�
 
 [查看 SH-27 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/501dfe40d6a0a1cb184e8f2b5b1a3f6a7a3083fb)
 [查看配置与操作说明](https://github.com/lwh6a/sayhi-ai/blob/501dfe40d6a0a1cb184e8f2b5b1a3f6a7a3083fb/docs/sh-27-run-status.md)
+
+## 48 SH-32 · 部署、文档更新
+
+本次更新涉及部署、文档。逐项核对版本说明、改动范围和本单用量。
+
+### 使用与核对
+
+- 部署。按第 20 章备份私有目录，再按本版本部署说明核对环境。
+- 文档。打开下方代码变更，对照本版本文档核对命令及适用环境。
+
+### 版本依据
+
+2027-01-02 · `c0dd1a7` · 3 个文件，新增 225 行，删除 0 行。
+
+[查看 SH-32 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/c0dd1a725b3b3ecb8f4ac7b59296c96e61dbbcf1)
+[查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/c0dd1a725b3b3ecb8f4ac7b59296c96e61dbbcf1/README.md)
+
+## 49 SH-33 · 部署、文档更新
+
+本次更新涉及部署、文档。逐项核对版本说明、改动范围和本单用量。
+
+### 使用与核对
+
+- 部署。按第 20 章备份私有目录，再按本版本部署说明核对环境。
+- 文档。打开下方代码变更，对照本版本文档核对命令及适用环境。
+
+### 版本依据
+
+2027-01-02 · `18b662f` · 3 个文件，新增 140 行，删除 0 行。
+
+[查看 SH-33 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/18b662f95bc2b4352dba07ff964dbb926326ae2b)
+[查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/18b662f95bc2b4352dba07ff964dbb926326ae2b/README.md)
+
+## 50 SH-34 · 部署、文档更新
+
+本次更新涉及部署、文档。逐项核对版本说明、改动范围和本单用量。
+
+### 使用与核对
+
+- 部署。按第 20 章备份私有目录，再按本版本部署说明核对环境。
+- 文档。打开下方代码变更，对照本版本文档核对命令及适用环境。
+
+### 版本依据
+
+2027-01-02 · `6dc7a49` · 2 个文件，新增 91 行，删除 0 行。
+
+[查看 SH-34 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/6dc7a4974679ccef220e6041d20f4940c38ee44c)
+[查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/6dc7a4974679ccef220e6041d20f4940c38ee44c/README.md)
+
+## 51 SH-35 · 部署、文档更新
+
+本次更新涉及部署、文档。逐项核对版本说明、改动范围和本单用量。
+
+### 使用与核对
+
+- 部署。按第 20 章备份私有目录，再按本版本部署说明核对环境。
+- 文档。打开下方代码变更，对照本版本文档核对命令及适用环境。
+- 差异涉及 `SAYHI_HUB_PORT`。确认监听端口空闲，浏览器和 CLI 使用同一个端口。
+- 差异涉及 `SAYHI_PROJECT_ID`。核对项目标识，避免误接入其他项目。
+- 差异涉及 `SAYHI_EXTERNAL_DIR`。使用仓库外的私有工单目录。
+
+### 版本依据
+
+2027-01-02 · `8803245` · 3 个文件，新增 460 行，删除 0 行。
+
+[查看 SH-35 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/8803245a370bf3ccd584b37c22b7da7bf9961bc2)
+[查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/8803245a370bf3ccd584b37c22b7da7bf9961bc2/README.md)
+
+## 52 SH-36 · 部署、文档更新
+
+本次更新涉及部署、文档。逐项核对版本说明、改动范围和本单用量。
+
+### 使用与核对
+
+- 部署。按第 20 章备份私有目录，再按本版本部署说明核对环境。
+- 文档。打开下方代码变更，对照本版本文档核对命令及适用环境。
+
+### 版本依据
+
+2027-01-02 · `26d47b0` · 3 个文件，新增 198 行，删除 0 行。
+
+[查看 SH-36 的公开改动](https://github.com/lwh6a/sayhi-ai/commit/26d47b02e5c0f0420959b264e595a06c652244e1)
+[查看这个版本的项目手册](https://github.com/lwh6a/sayhi-ai/blob/26d47b02e5c0f0420959b264e595a06c652244e1/README.md)
