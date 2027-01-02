@@ -278,3 +278,61 @@ dialog::backdrop{background:#09272882;backdrop-filter:blur(3px)}
 @media(max-width:680px){.course-topics{padding:0 12px 0 40px;margin-bottom:14px}}
 .reading .topic-heading{font-size:17px;margin:22px 0 6px}
 .reading .topic-heading:target,.reading #lesson-19:target{border-left:3px solid var(--green);padding-left:12px}
+
+/* 工程案例。宽屏逐列对照，手机上同一步的两种结果并排。 */
+.case-page{padding:32px 0;overflow-wrap:anywhere}
+.case-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.case-nav a,.case-source a{color:var(--green);font-weight:620;font-size:14px}
+.case-nav a:hover,.case-source a:hover{text-decoration:underline;text-underline-offset:4px}
+.case-page .page-top{padding:24px 0;align-items:center}
+.case-page h2{font-size:20px;letter-spacing:-.03em}
+.case-page h3{margin-top:22px;font-size:16px}
+.case-board{padding:23px 26px;background:#102e30;border-radius:17px;color:#f5fff7}
+#case-play{border:1px solid #799a90;border-radius:9px;padding:8px 14px;color:var(--lime);font-weight:600;font-size:14px}
+#case-play:hover{background:#214740}
+.case-track{display:grid;grid-template-columns:75px repeat(4,minmax(0,1fr));gap:10px;margin:17px 0 22px}
+.case-step,.case-label{display:grid;grid-template-rows:24px repeat(2,1fr);gap:8px;font-size:14px;line-height:1.55;min-width:0}
+.case-step{color:inherit;text-align:left}
+.case-track small{font:13px var(--mono);color:#aac9c0;align-self:center}
+.case-track span{display:flex;align-items:center;min-height:64px;color:#c9f3da}
+.case-track span:last-child{color:#ffd4a2}
+.case-step span{padding:10px 12px;border:1px solid #3c605a;border-radius:9px;background:#1a3b3a}
+.case-step span:last-child{background:#293c39;border-color:#536052}
+.case-step[aria-pressed=true] small,.case-step:hover small{color:white;font-weight:700}
+.case-step[aria-pressed=true] span{background:#cef6be;border-color:#cef6be;color:#11322b;font-weight:650}
+.case-step[aria-pressed=true] span:last-child{background:#ffe5bd;border-color:#ffe5bd}
+.case-step:hover span{border-color:currentColor}
+.case-question{font-size:16px;line-height:1.8;padding-top:16px;border-top:1px solid #345352}
+.case-question b{color:var(--lime);margin-right:15px;white-space:nowrap}
+.case-columns{display:grid;grid-template-columns:1.1fr 1fr;gap:5%;margin:30px 0}
+.case-columns p,.case-checks label{font-size:15px;line-height:1.85;color:#354e48;margin:8px 0 0}
+.case-checks{border:1px solid var(--rule);border-radius:14px;background:white;padding:19px 22px}
+.case-checks output{font:600 14px var(--mono);color:var(--green)}
+.case-checks label{display:flex;gap:12px;cursor:pointer}
+.case-checks input{width:17px;height:17px;margin:5px 0;flex:none;accent-color:var(--green)}
+.case-checks input:checked+span{color:var(--green)}
+.case-checks p{border-top:1px solid var(--rule);padding-top:12px;margin-top:12px}
+.case-source{font-size:13px;line-height:1.85;color:var(--soft)}
+.case-bottom{border-top:1px solid var(--rule);margin-top:18px;padding:18px 0}
+@media(min-width:781px) and (prefers-reduced-motion:no-preference){
+ .case-step span{transition:background .22s,color .22s}
+}
+@media(max-width:780px){
+ .case-page{padding:20px 0}
+ .case-page .page-top{display:block}
+ .case-page .primary{display:inline-flex;margin-top:14px}
+ .case-board{padding:16px 14px}
+ .case-track{display:flex;flex-direction:column;margin:12px 0;gap:7px}
+ .case-step,.case-label{grid-template-columns:26px repeat(2,minmax(0,1fr));grid-template-rows:1fr;gap:7px;font-size:13px}
+ .case-step span{padding:8px;min-height:50px}
+ .case-label span{min-height:25px}
+ .case-track small{font-size:12px}
+ .case-columns{grid-template-columns:1fr;gap:22px;margin:18px 0}
+ .case-checks{padding:16px}
+ .case-page h2{font-size:17px}
+ .case-question{font-size:14px}
+ .lab-row .line .tag{display:none}
+ .lab-row .line .arrow{display:none}
+ .lab-row .line strong{min-width:0}
+ .lab-row>.tag{font-size:12px;padding:6px 8px}
+}

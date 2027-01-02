@@ -92,7 +92,9 @@ function courseRow(id, title, hint, badge, href) {
     '</span><span class="tag">' + badge + '</span><span class="arrow">↗</span></a>';
 }
 function lessonRow(unit) {
-  const row = courseRow(unit.id,unit.title,unit.need,unit.id === 1 ? '精讲' : 'P'+unit.priority,links.lesson(unit));
+  const row = '<div class="lab-row">' +
+    courseRow(unit.id,unit.title,unit.need,'P'+unit.priority,links.lesson(unit)) +
+    '<a class="tag" href="#courses/case-' + number(unit.id) + '" aria-label="第 ' + number(unit.id) + ' 课工程案例与验收">案例与验收 →</a></div>';
   if (!unit.topics) return row;
   const items = unit.topics.map((title,i) =>
     '<a href="' + links.topic(unit,i) + '">' + unit.id + '.' + (i+1) + ' ' + escapeHTML(title) + ' ↗</a>');
@@ -105,12 +107,26 @@ function labRow(lab) {
     'aria-label="在线练习 · 实战 ' + id + ' ' + escapeHTML(lab.name) + '">在线练习 ↗</a></div>';
 }
 function courses(filter) {
-  const options = {all:'全部 24 课', core:'核心 P0', labs:'13 个项目实战', pi:'10 个 Pi 专题'};
+  const item = engineeringCases.find(c=>filter==='case-'+number(c.id));
+  if (item) return casePage(item);
+  const options = {all:'全部 24 课', core:'核心 P0', cases:'工程案例与验收', labs:'13 个项目实战', pi:'10 个 Pi 专题'};
   if (!Object.hasOwn(options,filter)) filter = 'all';
   const pills = Object.entries(options).map(([key,title]) =>
     '<a href="#courses/' + key + '"' + (filter === key ? ' aria-current="page"' : '') + '>' + title + '</a>');
-  let html = heading('课程地图','先学单体内核，再看项目如何扩展。第 01 课是完整精讲，02–24 是分模块导读。项目实战单独编号。','<a class="secondary" href="atlas/#guide/base">交互式大纲 ↗</a>');
+  let html = filter==='cases'
+    ? heading('24 课工程案例','从产品中遇到的问题出发，比较两条路径，核对 72 个验收点。第 01–04 课还能在工作台动手实验。','<a class="primary" href="#courses/case-01">从第 01 课开始 →</a>')
+    : heading('课程地图','从单体内核开始。每课都能看源码、对照工程案例和检查结论。第 01–04 课有工作台回放和动手演练。13 个项目实战单独编号。','<a class="secondary" href="atlas/#guide/base">交互式大纲 ↗</a>');
   html += '<nav class="pill-row" aria-label="课程分类">' + pills.join('') + '<a href="notes/map/">文字大纲 ↗</a></nav>';
+  if (filter==='cases') {
+    for (const group of catalog.groups) {
+      const rows = catalog.units.filter(u=>u.group===group.id).map(u=>{
+        const c = engineeringCases[u.id-1];
+        return courseRow(c.id,c.name,c.headline,c.id<=4?'动手演练':'案例推演','#courses/case-'+number(c.id));
+      });
+      html += '<div class="group"><h2>' + group.id + '　' + group.name + '<small>' + group.scope + '</small></h2>' + rows.join('') + '</div>';
+    }
+    return html;
+  }
   if (filter === 'labs') {
     return html + '<div class="group"><h2>项目实战 <small>点课名看动图，点「在线练习」在工作台中选择模型并对话。</small></h2>' +
       catalog.labs.map(labRow).join('') + '</div>';
@@ -159,6 +175,8 @@ function handbook(section, id) {
     '</nav></article></div>';
 }
 function route() {
+  clearInterval(caseTimer);
+  caseTimer=undefined;
   const [key, sub] = location.hash.slice(1).toLowerCase().split('/');
   const section = Object.hasOwn(sections,key) || key === 'courses' ? key : 'home';
   const oldScroll = page.querySelector('.contents')?.scrollTop || 0;
@@ -173,6 +191,7 @@ function route() {
     resumeLesson();
   } else {
     page.innerHTML = section === 'courses' ? courses(sub) : handbook(section,sub);
+    if (byId('case-board')) bindCase();
     const selector = byId('selector');
     if (selector) {
       selector.onchange = () => { location.hash = selector.value; };
@@ -185,7 +204,7 @@ function route() {
     }
   }
   document.title = section === 'home' ? 'SayHi Code · 研发 Agent 实战指南' :
-    (page.querySelector('article h2') || page.querySelector('h1')).textContent + ' · SayHi Code';
+    (page.querySelector('.case-page h1, article h2') || page.querySelector('h1')).textContent + ' · SayHi Code';
   if (key !== 'content') window.scrollTo(0,0);
   updateLoop();
 }
@@ -196,6 +215,9 @@ const searchIndex = [
   ['课程','第一课文字讲义','Agent Loop 最小闭环 search_source','notes/loop/'],
   ['课程','三个框架对照','Pi Deep Agents DeepSeek Harness','atlas/#compare/loop'],
   ['项目实战','13 个在线练习','浏览器 工作台 选择模型 对话','#courses/labs'],
+  ['案例','24 课工程案例与验收','WorkBuddy 问题复盘 动手演练','#courses/cases'],
+  ...engineeringCases.map(c => ['案例 '+number(c.id), c.headline,
+    [c.name,'WorkBuddy',c.version,c.signal,c.scene,c.prompt,c.keep].join(' '),'#courses/case-'+number(c.id)]),
   ...catalog.units.map(u => ['第 '+number(u.id)+' 课',u.title,[u.need,u.keywords,catalog.groups.find(g=>g.id===u.group).scope].join(' '),links.lesson(u)]),
   ...catalog.units.flatMap(u => (u.topics || []).map((title,i) =>
     ['专题 '+u.id+'.'+(i+1),title,u.title,links.topic(u,i)])),
@@ -252,7 +274,84 @@ document.addEventListener('keydown',e => {
     openSearch();
   }
 });
+let caseTimer;
 window.addEventListener('hashchange',route);
 window.addEventListener('pageshow',resumeLesson);
 showFrame(0);
 route();
+
+// 工程案例只用公开样例。主线课、工作台实录和原来的项目实战各自保留原入口。
+function casePage(c) {
+  const id = number(c.id);
+  const unit = catalog.units[c.id-1];
+  const back = c.id>1 ? `<a href="#courses/case-${number(c.id-1)}">← 上一课</a>` : '';
+  const next = c.id<engineeringCases.length ? `<a href="#courses/case-${number(c.id+1)}">下一课 · ${escapeHTML(catalog.units[c.id].title)} →</a>` : '';
+  const steps = c.normal.map((label,i)=>`
+    <button type="button" class="case-step" aria-pressed="false">
+      <small>${number(i+1)}</small><span>${escapeHTML(label)}</span><span>${escapeHTML(c.changed[i])}</span>
+    </button>`).join('');
+  const checks = c.checks.map(text=>`<label><input type="checkbox"><span>${escapeHTML(text)}</span></label>`).join('');
+  const replay = c.id===1 ? 'trace/01' : 'learn/'+id;
+  return `<article class="case-page">
+    <nav class="case-nav" aria-label="工程案例导航"><a href="#courses/cases">← 全部工程案例</a>
+      <a href="${links.lesson(unit)}">第 ${id} 课 · ${escapeHTML(c.name)} ↗</a></nav>
+    <div class="page-top">
+      <div><h1>${escapeHTML(c.headline)}</h1><p>${escapeHTML(c.scene)}</p></div>
+      <a class="primary" href="https://code.lwh6a.com/#case/${id}" target="_blank" rel="noreferrer">${c.id<=4?'去工作台动手演练':'在工作台看推演'} ↗</a>
+    </div>
+    <section class="case-board" id="case-board">
+      <div class="case-nav"><h2>两条路径，逐步对照</h2>
+        <button type="button" id="case-play">播放对照</button></div>
+      <div class="case-track"><div class="case-label"><small>步骤</small><span>原路径</span><span>改变条件</span></div>${steps}</div>
+      <p class="case-question"><b>先想一想</b>${escapeHTML(c.prompt)}</p>
+    </section>
+    <div class="case-columns">
+      <section>
+        <h2>从哪里开始不同？</h2><p>${escapeHTML(c.why)}</p>
+        <h3>在 SayHi Code 中怎样处理</h3><p>${escapeHTML(c.action)}</p>
+        <div class="article-links">
+          <a href="atlas/#learn/${id}/${c.part}">看源码 · ${escapeHTML(c.ref)}</a>
+          ${c.id<=4?`<a href="https://code.lwh6a.com/#${replay}" target="_blank" rel="noreferrer">在工作台回放</a>`:''}
+          ${c.id===19?'<a href="notes/map/#lesson-19">第 19 课四个专题</a>':''}
+        </div>
+      </section>
+      <section class="case-checks">
+        <div class="case-nav"><h2>逐项验收</h2><output id="case-count" aria-live="polite">0 / 3</output></div>
+        ${checks}
+        <p><b>带回项目</b>　${escapeHTML(c.keep)}</p>
+      </section>
+    </div>
+    <p class="case-source">产品线索来自 <a href="https://www.codebuddy.cn/docs/workbuddy/Changelog" target="_blank" rel="noreferrer">WorkBuddy ${escapeHTML(c.version)} ↗</a> · ${escapeHTML(c.signal)}。情景、对照图和处理建议由 SayHi Code 课程设计。此页为教学推演，不执行真实任务，勾选仅在当前页有效。</p>
+    <nav class="case-nav case-bottom" aria-label="翻课">${back}<a href="#courses/cases">24 课目录</a>${next}</nav>
+  </article>`;
+}
+
+function bindCase() {
+  const columns = [...page.querySelectorAll('.case-step')];
+  const play = byId('case-play');
+  let active = 0;
+  function show(index) {
+    active = index;
+    columns.forEach((column,i)=>column.setAttribute('aria-pressed',String(i===index)));
+  }
+  function stop() {
+    clearInterval(caseTimer);
+    caseTimer=undefined;
+    play.textContent = active===columns.length-1 ? '重新播放' : '播放对照';
+  }
+  show(0);
+  columns.forEach((column,i)=>column.onclick=()=>{show(i);stop();});
+  play.onclick=()=>{
+    if (caseTimer) return stop();
+    if (active===columns.length-1) show(0);
+    play.textContent='暂停';
+    caseTimer=setInterval(()=>{
+      show(active+1);
+      if (active===columns.length-1) stop();
+    },1800);
+  };
+  const checks=page.querySelector('.case-checks');
+  checks.onchange=()=>{
+    byId('case-count').textContent=checks.querySelectorAll('input:checked').length+' / 3';
+  };
+}

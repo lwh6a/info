@@ -1230,6 +1230,11 @@ a.core-node:hover,a.core-node:focus-visible{color:var(--aqua);border-color:curre
  .first-guide .first-lead strong{font-size:15px}
  .first-guide .first-lead p{font-size:13px}
 }
+.case-entry{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 15px;padding:12px 16px;margin:12px 0 16px;border-left:3px solid var(--mint)}
+.case-entry>div:first-child{display:flex;align-items:baseline;gap:6px 15px;flex-wrap:wrap}
+.case-entry .view-id{color:var(--mint);font-size:12px}
+.case-entry .btn{font-size:13px;padding:7px 11px;min-height:32px}
+@media(max-width:600px){.case-entry{padding:10px}.case-entry .row{gap:6px}.case-entry .btn{font-size:12px;padding:6px 8px}}
 </style>
 <link rel="icon" href="../mark.svg">
 </head>
@@ -1251,6 +1256,7 @@ a.core-node:hover,a.core-node:focus-visible{color:var(--aqua);border-color:curre
   <div><a href="../notes/map/">文字大纲</a>　·　<a href="../cluster/">双机架构详图</a>　·　<a href="../credits/">源码版本与许可</a></div>
  </footer>
 </div>
+<script src="../cases.js?v=fb1f7afc91"></script>
 <script type="application/json" id="material">
 {
  "lessons": [
@@ -22624,7 +22630,7 @@ function guideView(){
   '<nav class="learn-strip" aria-label="按模块定位">'+stamp+'</nav>'+
   '<div class="learn-tip row spread"><p>'+esc(learningPath.why)+'</p><div class="row">'+
    link(pathUrl(selected[0].id),'从 '+pad(selected[0].id)+' 开始 '+icon('right'),'btn primary')+
-   link('#kit/tool','看三份样例','btn')+'</div></div>'+
+   link('#kit/tool','看三份样例','btn')+link('../#courses/cases','24 课工程案例','btn')+'</div></div>'+
   coreDiagram()+
   '<details class="learn-books frame"><summary>把 24 课放回同一条循环，每一课接在哪一步？</summary><p>'+esc(syllabus.minimum)+'</p>'+
    syllabus.axes.map(([where,question,ids])=>'<p><strong>'+esc(where)+'</strong>　'+esc(question)+'<br>'+
@@ -22645,6 +22651,16 @@ function unitPlan(u){
  return '<section class="frame unit-plan"><p><strong>专题规划 · 待实现</strong>'+esc(u.planNote)+'</p>'+
   '<nav aria-label="查看各专题的规划和验收标准">'+topics.join('')+'</nav></section>';
 }
+function engineeringEntry(id){
+ const current=engineeringCases[id-1];
+ const replay=id===1?'trace/01':'learn/'+pad(id);
+ const web='https://code.lwh6a.com/#';
+ return '<aside class="frame case-entry"><div><span class="view-id">工程案例　/　'+pad(id)+'</span>'+
+   '<b>'+esc(current.headline)+'</b></div><div class="row">'+
+   link('../#courses/case-'+pad(id),'对照路径与验收','btn')+
+   (id<=4?link(web+replay,'工作台回放 ↗','btn')+link(web+'case/'+pad(id),'动手演练 ↗','btn primary'):'')+
+   '</div></aside>';
+}
 function unitView(tab){
  const g=groupFor(unit);
  const [where,question]=syllabus.axes.find(([, ,ids])=>ids.includes(unit.id));
@@ -22663,7 +22679,7 @@ function unitView(tab){
  const position=groups.indexOf(g)+1;
  main.innerHTML=sectionHeading('第 '+pad(unit.id)+' 课　/　'+esc(g.name)+'　·　'+esc(g.scope),unit.title,unit.need,choices)+
   '<nav class="learn-neighbors row" aria-label="同模块课程">'+nearby+(learningPath.id==='base'?'':link(unitUrl(unit.id,idx+1),'显示全量课号','btn'))+'</nav>'+
-  unitPlan(unit)+
+  engineeringEntry(unit.id)+unitPlan(unit)+
   '<div class="unit-layout"><section class="frame unit-article">'+
   '<div class="row spread"><h2>这一课解决什么</h2>'+badgeFor(unit)+'</div><p>'+esc(unit.why)+'</p>'+
   '<p class="learn-location"><strong>整体位置 · '+esc(where)+'</strong><br>'+esc(question)+'</p>'+
@@ -23696,6 +23712,7 @@ function firstLessonView(point){
   (n>1?moveTo(n-1,icon('left')+'上一节'):'')+
   (n<8?moveTo(n+1,'下一节'):'')+'</nav>';
  main.innerHTML='<div class="first-guide">'+sectionHeading('第 01 课　/　单体内核　·　Agent Loop','Agent 最小闭环 · 从发送到回复',c.setup,titles)+
+  engineeringEntry(1)+
   '<div class="first-layout"><nav id="first-map" class="first-outline" aria-label="本课目录"><div class="part-label">本课目录　'+n+' / '+c.parts.length+'</div>'+nav+
   '<div class="part-label">'+link('../notes/loop/','完整文字讲义')+'</div></nav>'+
   '<article class="first-article"><section class="first-part" aria-labelledby="first-title-'+n+'">'+
