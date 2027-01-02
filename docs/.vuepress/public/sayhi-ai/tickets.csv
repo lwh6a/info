@@ -1,6 +1,9 @@
 ﻿工单编号,组别,创建日期（北京时间）,工作内容,原单状态,已归档,本单执行 Token,本单调度 Token,未上报条数,已同意补丁短摘要,文件数,新增行,删除行,所在组相关公开提交,公开详情
-SH-38,部署、文档更新,2027-01-02,部署、文档更新,已同意,否,184192,,2,fbaad06af0ad,2,88,0,https://github.com/lwh6a/sayhi-ai/commit/044960d2c01dae27c8d66ef36d1bb0c17c8cb601,https://lwh6a.com/sayhi-ai/#tickets/SH-38
-SH-37,部署、文档更新,2027-01-02,部署、文档更新,已同意,否,1521132,,2,9a37e6016c67,2,77,3,https://github.com/lwh6a/sayhi-ai/commit/399f47e15d730c59666191ae5c90e03d3be54948,https://lwh6a.com/sayhi-ai/#tickets/SH-37
+SH-41,从云端队列打开原工单,2027-01-02,从云端队列打开原工单,已同意,否,12074,,0,171d147c2ef0,2,69,0,https://github.com/lwh6a/sayhi-ai/commit/0cdd76138d43582c03f2d55a04d659583f173643,https://lwh6a.com/sayhi-ai/#tickets/SH-41
+SH-40,从云端工作台提交开发需求,2027-01-02,从云端工作台提交开发需求,已同意,否,12131,,0,0447e092e61e,2,71,0,https://github.com/lwh6a/sayhi-ai/commit/11d5836ed04fa2e9201f260d8ba65311d2b19e9f,https://lwh6a.com/sayhi-ai/#tickets/SH-40
+SH-39,分开查看 Hub 和 Mac 状态,2027-01-02,分开查看 Hub 和 Mac 状态,已同意,否,25048,,0,5e02d4760031,2,54,8,https://github.com/lwh6a/sayhi-ai/commit/9ce4b60fb3f02d08ba0ceef1f8e01947967da744,https://lwh6a.com/sayhi-ai/#tickets/SH-39
+SH-38,按代码差异确定部署范围,2027-01-02,按代码差异确定部署范围,已同意,否,184192,,2,fbaad06af0ad,2,88,0,https://github.com/lwh6a/sayhi-ai/commit/044960d2c01dae27c8d66ef36d1bb0c17c8cb601,https://lwh6a.com/sayhi-ai/#tickets/SH-38
+SH-37,核对云端 Hub 的实际版本,2027-01-02,核对云端 Hub 的实际版本,已同意,否,1521132,,2,9a37e6016c67,2,77,3,https://github.com/lwh6a/sayhi-ai/commit/399f47e15d730c59666191ae5c90e03d3be54948,https://lwh6a.com/sayhi-ai/#tickets/SH-37
 SH-36,部署、文档更新,2027-01-02,部署、文档更新,已同意,否,400960,,4,b8950e493eb9,3,198,0,https://github.com/lwh6a/sayhi-ai/commit/26d47b02e5c0f0420959b264e595a06c652244e1,https://lwh6a.com/sayhi-ai/#tickets/SH-36
 SH-35,部署、文档更新,2027-01-02,部署、文档更新,已同意,否,1764174,,3,f6bc0cb81899,3,460,0,https://github.com/lwh6a/sayhi-ai/commit/8803245a370bf3ccd584b37c22b7da7bf9961bc2,https://lwh6a.com/sayhi-ai/#tickets/SH-35
 SH-34,部署、文档更新,2027-01-02,部署、文档更新,已同意,否,225584,,2,196da8fff36b,2,91,0,https://github.com/lwh6a/sayhi-ai/commit/6dc7a4974679ccef220e6041d20f4940c38ee44c,https://lwh6a.com/sayhi-ai/#tickets/SH-34
