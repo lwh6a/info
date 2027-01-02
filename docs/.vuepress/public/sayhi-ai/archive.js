@@ -1,6 +1,71 @@
 // 已核验的公开交付与历史档案 · 日期均为北京时间。
 export const archive = [
   {
+    "id": "SH-28",
+    "title": "Web 工作台、Hub、CLI、文档更新",
+    "tag": "交付",
+    "impact": "本次更新涉及Web 工作台、Hub、CLI、文档。逐项核对版本说明、改动范围和本单用量。",
+    "change": "涉及Web 工作台、Hub、CLI、文档，共 7 个文件。公开提交与审批版本逐文件一致。",
+    "guide": "site",
+    "items": [
+      {
+        "id": "SH-28",
+        "text": "Web 工作台、Hub、CLI、文档更新",
+        "date": "2027-01-01",
+        "state": "已同意",
+        "work": 912199,
+        "unknown": 2,
+        "patch": "ad6354b3237d",
+        "diff": [
+          7,
+          211,
+          0
+        ]
+      }
+    ],
+    "commit": "561c130d9fc2eb3b827fda9bcd1359f6da6dbfca",
+    "files": [
+      [
+        "文档 · 文档 1",
+        7,
+        0,
+        "summary"
+      ],
+      [
+        "sayhi-agent-cli/adapters.mts",
+        4,
+        0
+      ],
+      [
+        "sayhi-agent-cli/cli.mts",
+        39,
+        0
+      ],
+      [
+        "sayhi-agent-cli/store.mts",
+        33,
+        0
+      ],
+      [
+        "Hub · Java 5",
+        51,
+        0,
+        "summary"
+      ],
+      [
+        "sayhi-agent-hub/src/main/java/dev/sayhi/agent/hub/external/ExternalHubController.java",
+        10,
+        0
+      ],
+      [
+        "sayhi-agent-web/src/main/resources/static/external.js",
+        67,
+        0
+      ]
+    ],
+    "release": "2027-01-02"
+  },
+  {
     "id": "SH-26",
     "title": "Web 工作台、文档更新",
     "tag": "交付",

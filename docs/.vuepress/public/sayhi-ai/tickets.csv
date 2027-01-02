@@ -1,4 +1,5 @@
 ﻿工单编号,组别,创建日期（北京时间）,工作内容,原单状态,已归档,本单执行 Token,本单调度 Token,未上报条数,已同意补丁短摘要,文件数,新增行,删除行,所在组相关公开提交,公开详情
+SH-28,Web 工作台、Hub、CLI、文档更新,2027-01-01,Web 工作台、Hub、CLI、文档更新,已同意,否,912199,,2,ad6354b3237d,7,211,0,https://github.com/lwh6a/sayhi-ai/commit/561c130d9fc2eb3b827fda9bcd1359f6da6dbfca,https://lwh6a.com/sayhi-ai/#tickets/SH-28
 SH-26,Web 工作台、文档更新,2026-12-31,Web 工作台、文档更新,已同意,否,64257,,1,7587e1010137,4,359,0,https://github.com/lwh6a/sayhi-ai/commit/7450277dd2b54b26007487501bb5a8d117bc1def,https://lwh6a.com/sayhi-ai/#tickets/SH-26
 SH-25,Web 工作台、文档更新,2026-12-31,Web 工作台、文档更新,已同意,否,58313,,1,e747cd997079,3,267,0,https://github.com/lwh6a/sayhi-ai/commit/e925b43931d28d55e4693c1a181ff284217d9cc8,https://lwh6a.com/sayhi-ai/#tickets/SH-25
 SH-24,Web 工作台、文档更新,2026-12-31,Web 工作台、文档更新,已同意,否,116837,,1,39e3ffb04408,2,154,7,https://github.com/lwh6a/sayhi-ai/commit/16016f0b965450bee9004cf2185201b2365a5f4e,https://lwh6a.com/sayhi-ai/#tickets/SH-24
